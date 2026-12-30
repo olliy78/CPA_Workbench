@@ -25,3 +25,6 @@ __pycache__/
 
 # Ignore VSCode settings
 .vscode/*
+
+# Pakete (packaging/paket_bauen.py)
+dist/

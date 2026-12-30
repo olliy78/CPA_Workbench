@@ -1,0 +1,10 @@
+# Laufzeitpakete der Installation.  Festgenagelt in requirements.lock:
+#   uv pip compile packaging/requirements.in --universal --python-version 3.14 \
+#      --generate-hashes --no-header -o packaging/requirements.lock
+PySide6-Essentials>=6.4
+
+# Abhängigkeiten von Greaseweazle.  Greaseweazle selbst und crcmod gibt es nicht als
+# fertiges Paket auf PyPI; sie liegen als Wheel im Installationspaket (pins.json).
+bitarray>=3
+pyserial
+requests

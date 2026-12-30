@@ -1,0 +1,2 @@
+# Greaseweazle (echte Laufwerke, SCP) für eine Git-Arbeitskopie; der Installer bringt es mit.
+greaseweazle @ git+https://github.com/keirf/greaseweazle@v1.23

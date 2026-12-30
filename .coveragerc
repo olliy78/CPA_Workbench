@@ -1,0 +1,15 @@
+[run]
+source =
+    app
+    tools
+    packaging
+data_file = build/.coverage
+omit =
+    # Tkinter-Programme, die das k1520DiskTool ablöst
+    tools/readDiskUI.py
+    tools/writeDiskUI.py
+    # eigenständige Werkzeuge und Handprüfungen
+    tools/test_patch_mac.py
+    tools/bootsec/*
+    tools/rekonstruktion/*
+    tools/16bitTest/*

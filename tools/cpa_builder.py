@@ -30,9 +30,11 @@ import sys
 import glob
 import json
 import shutil
-import venv
 import platform
 import subprocess
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from gw_suche import finde_gw                                                   # noqa: E402
 
 
 # ============================================================================
@@ -52,10 +54,6 @@ class CPABuilder:
     BUILD_DIR = 'build'               # Ausgabeverzeichnis für Build-Artefakte
     ADDITIONS_DIR = 'additions'        # Zusätzliche Dateien für die Diskette
     TOOLS_DIR = 'tools'                # cparun, k1520disktool, m80.com, linkmt.com
-    GW_VERSION        = '1.23'
-    GW_INSTALL_URL    = 'git+https://github.com/keirf/greaseweazle@latest'
-    GW_WIN64_ZIP_URL  = f'https://github.com/keirf/greaseweazle/releases/download/v{GW_VERSION}/greaseweazle-{GW_VERSION}-win64.zip'
-    GW_WIN64_EXE_PATH = f'greaseweazle-{GW_VERSION}/gw.exe'  # Pfad der exe im ZIP
     CFG_FILE = 'cpaFormates.cfg'       # Greaseweazle-Formatdefinitionen (SCP und gw write)
 
     # Diskettentypen: Name in cpaFormates.cfg, Dateisystem des k1520DiskTool, Beschreibung.
@@ -127,90 +125,10 @@ class CPABuilder:
         self.gw_cmd = None  # Wird bei Bedarf durch _ensure_gw() gesetzt
 
     def _ensure_gw(self):
-        """Greaseweazle (gw) sicherstellen.
-
-        Prüft in drei Schritten:
-        1. gw im System-PATH vorhanden?
-        2. gw im lokalen .venv/Scripts/ (Windows) bzw. .venv/bin/ (Linux) vorhanden?
-        3. Falls nicht: Auf Windows direkt das offizielle win64-Binär-ZIP herunterladen
-           und gw.exe extrahieren (kein pip, kein git nötig). Auf Linux/macOS wird
-           Greaseweazle per pip aus dem Git-Repository installiert.
-
-        Nach erfolgreicher Prüfung/Installation wird self.gw_cmd gesetzt.
-        """
-        if self.gw_cmd:
-            return
-
-        # 1. System-PATH prüfen (gw global installiert?)
-        if shutil.which('gw'):
-            self.gw_cmd = 'gw'
-            self.log("[INFO] Greaseweazle gefunden: gw (System)")
-            return
-
-        # 2. Bereits vorhandene lokale Installation prüfen
-        venv_dir = os.path.join(self.project_dir, '.venv')
-        if platform.system() == 'Windows':
-            gw_venv = os.path.join(venv_dir, 'greaseweazle', 'gw.exe')
-        else:
-            gw_venv = os.path.join(venv_dir, 'bin', 'gw')
-
-        if os.path.isfile(gw_venv):
-            self.gw_cmd = gw_venv
-            self.log(f"[INFO] Greaseweazle gefunden: {gw_venv}")
-            return
-
-        # 3. Installation
-        self.log("[INFO] Greaseweazle nicht gefunden – wird automatisch installiert ...")
-        os.makedirs(os.path.dirname(gw_venv), exist_ok=True)
-
-        if platform.system() == 'Windows':
-            # Auf Windows: Offizielles Binär-ZIP herunterladen und vollständig
-            # entpacken. gw.exe benötigt python311.dll und weitere DLLs aus dem
-            # Paket – nur die exe allein genügt nicht.
-            import urllib.request
-            import zipfile
-            import tempfile
-            gw_dir = os.path.join(venv_dir, 'greaseweazle')
-            self.log(f"[STEP] Lade Greaseweazle {self.GW_VERSION} herunter ...")
-            self.log(f"  > {self.GW_WIN64_ZIP_URL}")
-            with tempfile.NamedTemporaryFile(suffix='.zip', delete=False) as tmp:
-                tmp_path = tmp.name
-            try:
-                urllib.request.urlretrieve(self.GW_WIN64_ZIP_URL, tmp_path)
-                with zipfile.ZipFile(tmp_path) as zf:
-                    # Alle Einträge in gw_dir entpacken, dabei das ZIP-Unterverzeichnis
-                    # (greaseweazle-X.Y/) abschneiden
-                    prefix = f'greaseweazle-{self.GW_VERSION}/'
-                    for entry in zf.infolist():
-                        if not entry.filename.startswith(prefix):
-                            continue
-                        rel = entry.filename[len(prefix):]
-                        if not rel:  # Verzeichnis-Eintrag selbst
-                            continue
-                        dest = os.path.join(gw_dir, rel)
-                        if entry.is_dir():
-                            os.makedirs(dest, exist_ok=True)
-                        else:
-                            os.makedirs(os.path.dirname(dest), exist_ok=True)
-                            with zf.open(entry) as src, open(dest, 'wb') as dst:
-                                dst.write(src.read())
-            finally:
-                os.unlink(tmp_path)
-        else:
-            # Auf Linux/macOS: per pip aus dem Git-Repository installieren.
-            venv.create(venv_dir, with_pip=True)
-            pip_cmd = os.path.join(venv_dir, 'bin', 'pip')
-            self.log("[STEP] Installiere Greaseweazle via pip ...")
-            self._run([pip_cmd, 'install', self.GW_INSTALL_URL])
-
-        if not os.path.isfile(gw_venv):
-            raise RuntimeError(
-                "Greaseweazle-Installation fehlgeschlagen. "
-                f"Bitte manuell installieren: pip install {self.GW_INSTALL_URL}"
-            )
-
-        self.gw_cmd = gw_venv
-        self.log(f"[DONE] Greaseweazle installiert: {gw_venv}")
+        """self.gw_cmd setzen; RuntimeError, wenn Greaseweazle nicht installiert ist."""
+        if not self.gw_cmd:
+            self.gw_cmd = finde_gw(self.project_dir)
+            self.log(f"[INFO] Greaseweazle gefunden: {self.gw_cmd}")
 
     def log(self, msg):
         """Log-Nachricht ausgeben."""
@@ -646,10 +564,11 @@ class CPABuilder:
 
         # STEP 5: M80 Assemblierung - ERL-Datei (relocatable Objektcode) erzeugen
         self.log(f"[STEP 5] Assembliere {main_src}.erl")
-        self._run(
+        assembliert = self._run(
             [cparun_abs, 'm80', f'{main_src}.erl={main_src}'],
             cwd=build_abs
         )
+        self._pruefe_m80(assembliert, f'{main_src}.mac')
 
         # STEP 6: /p:-Wert (Load-Adresse) aus der M80-Ausgabe extrahieren
         # und alle Module mit LINKMT zu @OS.COM zusammenlinken
@@ -705,8 +624,21 @@ class CPABuilder:
                 os.remove(erl)
             shutil.copy2(self._abs(quelle), os.path.join(build_abs, modul + '.mac'))
             result = self._run([self._abs(self.cparun), 'm80', f'{modul}.erl={modul}'], cwd=build_abs)
-            if 'No Fatal error' not in (result.stdout or '') or not os.path.isfile(erl):
-                raise RuntimeError(f"{modul}: M80 meldet Fehler in {quelle}")
+            self._pruefe_m80(result, quelle)
+            if not os.path.isfile(erl):
+                raise RuntimeError(f"M80 hat aus {quelle} kein {modul}.erl erzeugt")
+
+    @staticmethod
+    def _pruefe_m80(result, quelle):
+        """Fehler ausloesen, wenn M80 welche meldet (sein Rueckgabewert sagt nichts aus)."""
+        ausgabe = result.stdout or ''
+        if 'No END statement' in ausgabe:
+            # So sieht auch eine Quelle mit reinen LF-Zeilenenden aus: M80 ueberliest sie
+            # und meldet trotzdem "No Fatal error"; gelinkt wuerde ein leeres Modul.
+            raise RuntimeError(f"{quelle}: M80 findet kein END. Fehlt es nicht, hat die Datei "
+                               "LF- statt CRLF-Zeilenenden.")
+        if 'No Fatal error' not in ausgabe:
+            raise RuntimeError(f"M80 meldet Fehler in {quelle} (siehe Protokoll)")
 
     def build_urlader(self, variant):
         """Lade-ROM (Urlader-EPROM) der Variante bauen, falls src/<variante>/urlader/*.mac existiert.
@@ -860,15 +792,11 @@ class CPABuilder:
         ])
         self.log(f"[DONE] SCP-Image erstellt: {scp_image}")
 
-    def _find_physical_disktool(self):
-        """Aufruf des DiskTools fuer echte Laufwerke suchen.
+    def _k1520emu_gefunden(self):
+        """Gefundene k1520emu (Installation oder Quellbaum) nacheinander liefern.
 
-        Dieser Teil ist Python (Greaseweazle-Paket) und gehoert zu einer Installation oder
-        einem Quellbaum von k1520emu; tools/k1520disktool kann nur Images.
-
-        Returns:
-            list: Befehl ohne Argumente (Interpreter, main.py) oder None, wenn es kein
-            k1520emu gibt, das 'write-image' kennt.
+        Yields:
+            tuple: (Ordner, Befehl), der Befehl startet die Python-Seite des DiskTools.
         """
         windows = platform.system() == 'Windows'
         eingestellt = os.environ.get(self.K1520_HOME_ENV)
@@ -889,8 +817,25 @@ class CPABuilder:
             # Installation und Quellbaum sind gleich aufgebaut: venv/ und app/disktool/.
             interpreter = os.path.join(wurzel, 'venv', python)
             haupt = os.path.join(wurzel, 'app', 'disktool', 'main.py')
-            if not (os.path.isfile(interpreter) and os.path.isfile(haupt)):
-                continue
+            if os.path.isfile(interpreter) and os.path.isfile(haupt):
+                yield wurzel, [interpreter, haupt]
+
+    def find_disktool_app(self):
+        """Befehl, der die Oberflaeche des k1520DiskTool startet, oder None."""
+        return next((befehl for _, befehl in self._k1520emu_gefunden()), None)
+
+    def _find_physical_disktool(self):
+        """Aufruf des DiskTools fuer echte Laufwerke suchen.
+
+        Dieser Teil ist Python (Greaseweazle-Paket) und gehoert zu k1520emu;
+        tools/k1520disktool kann nur Images.
+
+        Returns:
+            list: Befehl ohne Argumente (Interpreter, main.py) oder None, wenn es kein
+            k1520emu gibt, das 'write-image' kennt.
+        """
+        eingestellt = os.environ.get(self.K1520_HOME_ENV)
+        for wurzel, befehl in self._k1520emu_gefunden():
             # Aeltere Fassungen kennen den Befehl nicht.  Das steht im Programmtext und
             # laesst sich so entscheiden, bevor ein Laufwerk anlaeuft.
             try:
@@ -900,7 +845,7 @@ class CPABuilder:
             except OSError:
                 kennt_befehl = False
             if kennt_befehl:
-                return [interpreter, haupt]
+                return befehl
             self.log(f"[INFO] {wurzel} kennt 'write-image' noch nicht.")
         if eingestellt:
             raise RuntimeError(

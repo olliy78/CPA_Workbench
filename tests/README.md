@@ -1,0 +1,38 @@
+# Tests
+
+```sh
+.venv/bin/pip install -r requirements-dev.txt
+./run_tests.sh              # alles außer der vollständigen Installation
+./run_tests.sh schnell      # ohne Bauen und Booten
+./run_tests.sh boot         # nur bauen, booten, Befehle eintippen
+./run_tests.sh installer    # Paket bauen und wirklich installieren (lädt rund 200 MB)
+./run_tests.sh abdeckung    # mit Zeilenabdeckung
+```
+
+| Datei | Ebene | Prüft |
+|-------|-------|-------|
+| `test_konfiguration.py` | schnell | Kconfig, `.config`; jede Option jeder Variante überlebt Schreiben in die `.mac` und Zurücklesen |
+| `test_builder.py` | schnell | Build-Engine ohne Bau: Werkzeugsuche, Schreibwege mit Ersatzprogrammen, Fehlertexte |
+| `test_oberflaeche.py` | schnell, `bau` | Hauptfenster ohne Bildschirm, bedient mit Maus und Tasten; Kürzel und Handbuch stimmen überein |
+| `test_bau_und_boot.py` | `bau`, `boot` | Echter Bau aller Varianten; Kaltstart im Emulator, dann `DIR`, `SAVE`, `REN`, `ERA` |
+| `test_paket.py` | schnell, `installer` | Update und Deinstallation ohne Datenverlust, Riegel vor dem Löschen, Paketinhalt |
+
+## Regeln
+
+- Kein Test ändert den Arbeitsbaum: `projekt` ist eine Kopie, die Einstellungen liegen in `tmp_path`.
+- Die Tests laufen parallel, also keine festen Dateinamen in `/tmp`.
+- Ein unerwartetes Meldungsfenster lässt den Test scheitern, statt ihn anzuhalten. Wer eines erwartet, ersetzt `QMessageBox.question` selbst.
+- `gebaut(variante)` baut je Prozess einmal. Tests damit brauchen `je_variante(...)`, sonst wird mehrfach gebaut.
+
+## Eine Änderung an CP/A testen
+
+1. Test zuerst: in `test_boot_und_ccp` einen Befehl und die erwartete Antwort ergänzen, oder für Neues einen eigenen Test mit `gebaut` und `emulator_lauf.py` anlegen.
+2. Quelle ändern (CRLF-Zeilenenden), `./run_tests.sh boot`.
+
+## Was die Tests nicht abdecken
+
+- Echte Laufwerke und Greaseweazle-Hardware.
+- `gide_a5120` wird gebaut, aber nicht gebootet.
+- `pc_1715_870330` wird gebaut, startet im Emulator (PC 1715, 780K) aber nicht: Der Bildschirm bleibt leer. Die Ursache ist offen.
+- Das Aussehen der Oberfläche; geprüft wird, was sie tut.
+- `readDiskUI`/`writeDiskUI` (Tkinter): Sie werden durch das k1520DiskTool abgelöst.

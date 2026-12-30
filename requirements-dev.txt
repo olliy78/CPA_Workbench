@@ -1,0 +1,5 @@
+# Tests: .venv/bin/pip install -r requirements-dev.txt
+-r requirements.txt
+pytest>=8
+pytest-xdist
+pytest-cov

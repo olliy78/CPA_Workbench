@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=CP/A Workbench
+Comment=Betriebssystem CP/A für A5120 und PC 1715 konfigurieren und bauen
+Exec="@WURZEL@/bin/cpa-workbench"
+Icon=@WURZEL@/tools/cpa_workbench.png
+Terminal=false
+Categories=Development;
+Keywords=K1520;A5120;PC1715;robotron;CP/A;CP/M;
+StartupWMClass=cpa-workbench

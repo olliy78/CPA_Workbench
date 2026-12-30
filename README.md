@@ -20,6 +20,14 @@ Durch die automatisierte Erstellung und das Schreiben von bootfähigen Systemdis
 
 ## Versionshistorie
 
+### Version 0.4.0
+
+- Neue Oberfläche auf Basis von Qt (PySide6)
+- Installer für Linux und Windows, die alles Nötige mitbringen; die Workbench lädt selbst nichts mehr nach
+- CPABAS, CCP und BDOS werden aus rekonstruierten Quellen gebaut, Systemdisketten mit dem k1520DiskTool
+- `cparun` rund siebenmal schneller, ein Bau dauert Sekunden
+- Fehler beim Assemblieren brechen den Bau ab
+
 ### Version 0.3.0
 
 **Status:** Beta-Version für öffentliche Tests
@@ -57,120 +65,62 @@ in `additions/gide_a5120/`. Der Bau ist bitgleich zu den Originaldateien (`@os.c
 
 ## Installationsanleitung
 
-### Voraussetzungen (alle Betriebssysteme)
+Der Installer richtet alles ein, was die Workbench braucht: ein eigenes Python mit Qt, Greaseweazle für echte Laufwerke und SCP-Images, die CP/A-Quellen und die Build-Werkzeuge. Am System ändert er nichts, Administratorrechte sind nicht nötig. Er lädt einmalig rund 200 MB; die Installation belegt etwa 400 MB. Im laufenden Betrieb lädt die Workbench nichts nach.
 
-- **Python 3.8 oder neuer** mit `tkinter` (wird bei den meisten Installationen mitgeliefert)
-- **k1520DiskTool** (`tools/k1520disktool` / `k1520disktool.exe`, liegt bei) – baut die Systemdisketten
-- **CP/M-Tools `cpmcp` und `cpmls`** (liegen bei; nur noch für `readDiskUI`/`writeDiskUI`)
-- **CP/M-Emulator `cparun` / `cparun.exe`** (liegt im Ordner `tools/`, Quelltext im Projekt enthalten)
-- Optional: **Greaseweazle** (`gw`) für das Schreiben auf ein echtes Laufwerk, das Build-Ziel SCP und für `readDiskUI`/`writeDiskUI`
-   - Eine manuelle Installation.Das Tool wird bei Bedarf automatisch im Projekt unter `.venv/greaseweazle/` nachgeladen.
+Alles liegt in **einem Ordner, in dem man auch arbeitet**: Die Workbench schreibt die Konfiguration in die Quellen unter `src/`, und dort kann man CP/A selbst ändern. Ein Update behält eigene Änderungen. Hat auch die neue Version dieselbe Datei geändert, gilt die neue, und die eigene liegt danach im Unterordner `Eigene Fassungen`.
 
 ### Linux
 
-**Benötigte Pakete installieren (Debian/Ubuntu):**
+Voraussetzung ist ein Linux auf x86_64 mit grafischer Oberfläche.
 
 ```sh
-sudo apt install python3 python3-tk
+tar xzf cpa-workbench-<version>-linux-x86_64.tar.gz
+cd cpa-workbench-<version>-linux-x86_64
+./install.sh
 ```
 
-**Benötigte Pakete installieren (Fedora/RHEL):**
+Vorgeschlagen wird `~/CPA_Workbench`; `--prefix ORDNER` wählt einen anderen Ort, `--no-shortcut` lässt den Startmenü-Eintrag weg. Danach startet die Workbench über das Startmenü oder mit `cpa-workbench`. Dieselben Befehle mit einem neueren Paket aktualisieren sie.
 
-```sh
-sudo dnf install python3 python3-tkinter
-```
-
-**Benötigte Pakete installieren (Arch Linux):**
-
-```sh
-sudo pacman -S python tk
-```
-
-**CPA Workbench starten:**
-
-```sh
-python3 cpa_workbench.py
-```
-
-Für die CP/M-Tools `cpmcp` und `cpmls` liegen im Ordner `tools/` unter Debian Linux kompilierte Versionen bei. Sollten diese nicht funktionieren, wird empfohlen, die CP/M-Tools aus dem Quelltext zu übersetzen. Das mit Debian ausgelieferte Binärpaket ist fehlerhaft und verhält sich bei den hier verwendeten Diskettenformaten nicht wie erwartet.
+Entfernen: `~/CPA_Workbench/bin/uninstall.sh`. Eigene und geänderte Dateien bleiben liegen, mit `--purge` verschwinden auch sie.
 
 ### Windows
 
-1. **Python installieren (winget):**
+Voraussetzung ist Windows 10 (Version 1809) oder neuer, 64 Bit. `cpa-workbench-<version>-win-x64-setup.exe` ausführen; danach startet die Workbench über das Startmenü. Entfernt wird sie über die Windows-Einstellungen; geänderte Quellen bleiben dabei im Ordner `Eigene Fassungen` erhalten.
 
-```powershell
-winget install --id Python.Python.3.12 -e --scope user
-```
+### Aus dem Git-Repository
 
-Hinweis zu Administratorrechten:
-- Für die Installation nur für den aktuellen Benutzer (`--scope user`) sind keine Admin-Rechte erforderlich.
-- Für eine systemweite Installation (alle Benutzer) sind Admin-Rechte erforderlich.
-
-2. Das Projekt als .zip-Datei herunterladen oder per `git clone` klonen.
-3. Die CPA Workbench starten:
-
-```bat
-start_cpa_workbench.bat
-```
-
-oder direkt:
-
-```
-python3 cpa_workbench.py
-```
-
-Im Ordner `tools` befinden sich außerdem die Windows-Versionen der CP/M-Tools (`cpmcp.exe`, `cpmls.exe`) sowie `cparun.exe`.
-
-Greaseweazle-Hinweis:
-- Für den normalen Betrieb ist keine manuelle Greaseweazle-Installation nötig.
-- Sobald eine Funktion `gw` benötigt (Build-Ziele SCP und Laufwerk, `readDiskUI`, `writeDiskUI`), wird die Windows-Version automatisch nachgeladen und lokal im Projekt abgelegt.
-
-### Windows-Installer (Wizard) erstellen
-
-Für die Weitergabe an Windows-Anwender gibt es im Projekt ein Inno-Setup-Skript:
-
-- `installer/CPA_Workbench_Windows.iss`
-- `installer/build_installer.bat`
-
-Variante B (kleine Setup-Datei):
-- Python wird nur bei Bedarf per `winget` nachinstalliert.
-- Greaseweazle wird bei Bedarf automatisch durch die Anwendung nachgeladen.
-
-**Inno Setup installieren:**
-
-```powershell
-winget install --id JRSoftware.InnoSetup -e --scope user
-```
-
-Hinweis zu Administratorrechten:
-- Mit `--scope user` ist in der Regel keine Administrator-PowerShell erforderlich.
-- Für eine systemweite Installation kann eine Administrator-PowerShell erforderlich sein.
-
-**Installer bauen:**
-
-```bat
-installer\build_installer.bat
-```
-
-Ausgabe:
-- `installer\Output\CPA_Workbench_Setup.exe`
-
-### macOS
-
-Für macOS muss `cparun` aus dem enthaltenen C++-Quelltext selbst kompiliert werden. Auch das k1520DiskTool (Quelltext in [k1520emu](https://github.com/olliy78/k1520emu)) und die CP/M-Tools `cpmcp` und `cpmls` müssen selbst kompiliert werden, da im Ordner `tools/` nur Linux-Binaries enthalten sind.
-
-**Voraussetzungen installieren (mit Homebrew):**
+Für die Entwicklung, und für macOS der einzige Weg. Benötigt wird Python 3.10 oder neuer:
 
 ```sh
-brew install python python-tk
+git clone https://github.com/olliy78/CPA_Workbench
+cd CPA_Workbench
+python3 -m venv .venv                               # Debian/Ubuntu: Paket python3-venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install -r requirements-gw.txt        # nur für echte Laufwerke und SCP
+./run_workbench.sh
 ```
+
+Unter Windows heißt es `python -m venv .venv`, `.venv\Scripts\pip install …` und `run_workbench.bat`.
+
+Unter macOS müssen `cparun` (Quelltext in `tools/emulator/`), das k1520DiskTool (Quelltext in [k1520emu](https://github.com/olliy78/k1520emu)) sowie `cpmcp` und `cpmls` selbst übersetzt werden; beigelegt sind nur Programme für Linux und Windows.
+
+### Beigelegte Programme
+
+- **`cparun`** – CP/M-Emulator für M80 und LINKMT, Quelltext in `tools/emulator/`
+- **k1520DiskTool** (`tools/k1520disktool`) – baut die Systemdisketten
+- **`cpmcp` und `cpmls`** – nur noch für `readDiskUI`/`writeDiskUI`. Das Debian-Paket `cpmtools` ist kein Ersatz: Es kommt mit den hier verwendeten Diskettenformaten nicht zurecht.
 
 ## Verzeichnisstruktur
 
 ```
 CPA_Workbench/
 ├── cpa_workbench.py      – Hauptprogramm (startet die GUI)
-├── start_cpa_workbench.bat – Windows-Startskript für die GUI
+├── app/                  – Oberfläche (PySide6/Qt)
+├── tests/                – Tests: Konfiguration, Build, Oberfläche, Boot im Emulator
+├── requirements.txt      – Python-Pakete der Oberfläche
+├── run_workbench.sh / .bat – Starter für eine Git-Arbeitskopie
+├── run_tests.sh          – Tests starten
+├── packaging/            – Installer für Linux und Windows
 ├── diskdefs              – CP/M-Dateisystem-Definitionen (cpmtools-Format)
 ├── cpaFormates.cfg       – Physikalische Diskettengeometrien (Greaseweazle-Format)
 ├── src/                  – Quelltexte für BIOS, Makros und Systemteile
@@ -206,11 +156,18 @@ Das CPA Workbench Build-System bietet eine grafische Benutzeroberfläche (GUI) z
 
 ### Starten der CPA Workbench
 
-```sh
-python3 cpa_workbench.py
-```
+Installiert: über das Startmenü oder mit `cpa-workbench`. In einer Git-Arbeitskopie: `./run_workbench.sh` (Windows: `run_workbench.bat`).
 
-Es öffnet sich ein grafisches Fenster mit drei Tabs, einem Log-Bereich und einer Menüleiste.
+Es öffnet sich ein Fenster mit Menü, Symbolleiste und drei Tabs; darunter liegt das Protokoll mit den Ausgaben von Assembler und Linker. Das Protokoll lässt sich verschieben, ablösen und mit `F8` ausblenden. Größe und Aufteilung des Fensters merkt sich die Workbench.
+
+| Taste | Wirkung |
+|-------|---------|
+| `Strg+B` | Bauen |
+| `Strg+S` | Konfiguration in die `.mac`-Dateien schreiben |
+| `Strg+L` | Protokoll leeren |
+| `F8` | Protokoll ein- und ausblenden |
+| `F1` | Dieses Handbuch |
+| `Strg+Q` | Beenden |
 
 ### Tab 1: Systemvariante
 
@@ -229,7 +186,7 @@ Im zweiten Tab können Hardwaredetails und Systemoptionen konfiguriert werden. D
 - **Systemfunktionen:** Uhr, Formaterkennung, Monitor, Umlaute usw.
 - **Serielle Schnittstellen:** Drucker 1/2, Koppelschnittstelle mit Adressen und Parametern
 
-Zu jeder Option kann über den **[?]**-Button ein Hilfetext eingeblendet werden.
+Rechts neben jeder Option steht ihre Erklärung. Änderungen landen sofort in `.config`, in die Assembler-Quellen aber erst mit **Patch .mac** oder **Bauen**.
 
 ### Tab 3: Build-Optionen
 
@@ -246,23 +203,27 @@ Im dritten Tab wird das Build-Ziel festgelegt:
 Zusätzlich kann gewählt werden:
 
 - **Clean vor Build:** Löscht alte Build-Artefakte vor dem Bauen
-- **Diskettentyp:** 780 kByte (A5120 mit Bootspuren) oder 800 kByte (PC1715). Er muss zur Variante passen, sonst bricht der Build ab: die Diskette wäre nicht bootfähig.
+- **Diskettentyp:** 780 kByte (A5120 mit Bootspuren) oder 800 kByte (PC1715). Er muss zur Variante passen, sonst wäre die Diskette nicht bootfähig. Die Workbench warnt gleich bei der Auswahl, der Build bricht ab.
 
 ### Auf Laufwerk schreiben
 
-Das Ziel baut die Diskette und schreibt sie über einen Greaseweazle auf die eingelegte Diskette. **Deren bisheriger Inhalt geht verloren.** Jede Spur wird zur Kontrolle zurückgelesen; die Diskette darf unformatiert sein.
+Das Ziel baut die Diskette und schreibt sie über einen Greaseweazle auf die eingelegte Diskette. **Deren bisheriger Inhalt geht verloren**; die Workbench fragt vorher nach. Jede Spur wird zur Kontrolle zurückgelesen; die Diskette darf unformatiert sein.
 
-Geschrieben wird mit `gw`, das bei Bedarf automatisch nachgeladen wird. Ist [k1520emu](https://github.com/olliy78/k1520emu) in einer Version mit dem Befehl `write-image` (neuer als 0.4.0) vorhanden, übernimmt stattdessen dessen DiskTool. Gesucht wird es im Nachbarordner `../a5120emu` (Quellbaum), in `~/K1520emu` und unter Windows in den Vorgabeordnern des Installers. Liegt es woanders, die Umgebungsvariable `K1520_HOME` auf seinen Ordner setzen.
+Geschrieben wird mit `gw`, das der Installer mitbringt. Ist [k1520emu](https://github.com/olliy78/k1520emu) in einer Version mit dem Befehl `write-image` (neuer als 0.4.0) vorhanden, übernimmt stattdessen dessen DiskTool. Gesucht wird es im Nachbarordner `../a5120emu` (Quellbaum), in `~/K1520emu` und unter Windows in den Vorgabeordnern des Installers. Liegt es woanders, die Umgebungsvariable `K1520_HOME` auf seinen Ordner setzen.
 
 ### Build starten
 
-Über die Schaltflächen am unteren Rand des Fensters:
+Über die Symbolleiste oder das Menü „Build":
 
-- **Speichern** – Sichert die aktuelle Konfiguration in `.config`
+- **Patch .mac** – Schreibt die Systemkonfiguration in die Assembler-Quellen, ohne zu bauen
 - **Clean** – Leert das `build/`-Verzeichnis
 - **Bauen** – Speichert die Konfiguration, patcht die Assembler-Quellen und führt den vollständigen Build aus
 
-Der Build-Fortschritt wird im Log-Bereich am unteren Fensterrand angezeigt. Das Fenster bleibt während des Builds bedienbar.
+**Build-Ordner** öffnet die Ergebnisse, **DiskTool** startet das k1520DiskTool aus [k1520emu](https://github.com/olliy78/k1520emu) mit dem gebauten `build/cpadisk.img`, falls es installiert ist (gesucht wird wie unter „Auf Laufwerk schreiben").
+
+Der Verlauf steht im Protokoll. Während des Builds sind die Tabs gesperrt, weil Änderungen dort die Quellen verändern würden.
+
+Assembler-Quellen (`.mac`) brauchen CRLF-Zeilenenden: M80 überliest Dateien mit reinen LF-Zeilenenden. Der Build erkennt das und bricht mit einer Meldung ab.
 
 ### Build-Prozess im Detail
 
@@ -286,7 +247,7 @@ Die gesamte Konfiguration wird in der Datei `.config` im Projektverzeichnis gesp
 
 ## Zusatztools: readDiskUI und writeDiskUI
 
-Über die Menüleiste der CPA Workbench (Menü „Tools") sind zwei eigenständige GUI-Tools erreichbar:
+Über die Menüleiste der CPA Workbench (Menü „Werkzeuge") sind zwei eigenständige GUI-Tools erreichbar. Sie brauchen `tkinter` (Debian/Ubuntu: `sudo apt install python3-tk`); dasselbe und mehr kann das k1520DiskTool.
 
 ### readDiskUI – Disketten einlesen
 
@@ -401,9 +362,22 @@ Die extrahierten Dateien werden im Ordner `Disketten/<ImageName>/` abgelegt. Um 
            Datenadresse für Drucker 1. Mögliche Anschlüsse: 0Ch, 0Dh, 14h, 15h …
    ```
 
-3. **Build starten:** GUI mit `python3 cpa_workbench.py` öffnen und neue Variante im Tab „Systemvariante" auswählen.
+3. **Build starten:** Workbench öffnen und neue Variante im Tab „Systemvariante" auswählen.
 
 **Tipp:** Starte mit einer Kopie einer lauffähigen Variante (z.B. `bc_a5120`) und passe die Dateien schrittweise an.
+
+### Tests
+
+```sh
+.venv/bin/pip install -r requirements-dev.txt
+./run_tests.sh              # rund eine halbe Minute
+```
+
+Die Tests bauen jede Variante, starten die Disketten von A5120 und PC 1715 im Emulator [k1520emu](https://github.com/olliy78/k1520emu) (Nachbarordner `../a5120emu` oder `K1520_HOME`) und geben dort CP/A-Befehle ein. Wer an den CP/A-Quellen arbeitet, startet nur diesen Teil mit `./run_tests.sh boot`. Mehr dazu in [tests/README.md](tests/README.md).
+
+### Installer bauen
+
+`packaging/paket_bauen.py linux` und `packaging/paket_bauen.py windows` legen die Pakete in `dist/` ab. Mehr dazu in [packaging/README.md](packaging/README.md).
 
 ### Hinweise zum Build-System
 
