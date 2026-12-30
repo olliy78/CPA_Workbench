@@ -60,9 +60,10 @@ in `additions/gide_a5120/`. Der Bau ist bitgleich zu den Originaldateien (`@os.c
 ### Voraussetzungen (alle Betriebssysteme)
 
 - **Python 3.8 oder neuer** mit `tkinter` (wird bei den meisten Installationen mitgeliefert)
-- **CP/M-Tools `cpmcp` und `cpmls`** (liegen als vorkompilierte Binaries im Ordner `tools/`)
+- **k1520DiskTool** (`tools/k1520disktool` / `k1520disktool.exe`, liegt bei) – baut die Systemdisketten
+- **CP/M-Tools `cpmcp` und `cpmls`** (liegen bei; nur noch für `readDiskUI`/`writeDiskUI`)
 - **CP/M-Emulator `cparun` / `cparun.exe`** (liegt im Ordner `tools/`, Quelltext im Projekt enthalten)
-- Optional: **Greaseweazle** (`gw`) für das Lesen/Schreiben physikalischer Disketten und die Konvertierung in HFE/SCP-Formate
+- Optional: **Greaseweazle** (`gw`) für das Schreiben auf ein echtes Laufwerk, das Build-Ziel SCP und für `readDiskUI`/`writeDiskUI`
    - Eine manuelle Installation.Das Tool wird bei Bedarf automatisch im Projekt unter `.venv/greaseweazle/` nachgeladen.
 
 ### Linux
@@ -122,7 +123,7 @@ Im Ordner `tools` befinden sich außerdem die Windows-Versionen der CP/M-Tools (
 
 Greaseweazle-Hinweis:
 - Für den normalen Betrieb ist keine manuelle Greaseweazle-Installation nötig.
-- Sobald eine Funktion Greaseweazle benötigt (z.B. HFE/SCP oder direktes Schreiben/Lesen), wird die Windows-Version automatisch nachgeladen und lokal im Projekt abgelegt.
+- Sobald eine Funktion `gw` benötigt (Build-Ziele SCP und Laufwerk, `readDiskUI`, `writeDiskUI`), wird die Windows-Version automatisch nachgeladen und lokal im Projekt abgelegt.
 
 ### Windows-Installer (Wizard) erstellen
 
@@ -156,7 +157,7 @@ Ausgabe:
 
 ### macOS
 
-Für macOS muss `cparun` aus dem enthaltenen C++-Quelltext selbst kompiliert werden. Für die CP/M-Tools `cpmcp` und `cpmls` müssen ebenfalls die Quellen kompiliert werden, da im Ordner `tools/` nur Linux-Binaries enthalten sind.
+Für macOS muss `cparun` aus dem enthaltenen C++-Quelltext selbst kompiliert werden. Auch das k1520DiskTool (Quelltext in [k1520emu](https://github.com/olliy78/k1520emu)) und die CP/M-Tools `cpmcp` und `cpmls` müssen selbst kompiliert werden, da im Ordner `tools/` nur Linux-Binaries enthalten sind.
 
 **Voraussetzungen installieren (mit Homebrew):**
 
@@ -186,6 +187,8 @@ CPA_Workbench/
 │   ├── cparun            – CP/M-Emulator (Linux)
 │   ├── cparun.exe        – CP/M-Emulator (Windows)
 │   ├── cparun_src/       – C++-Quelltext von cparun
+│   ├── k1520disktool(.exe) – k1520DiskTool: Disketten-Images anlegen, füllen, prüfen
+│   ├── formats.yaml      – Formatkatalog des k1520DiskTool
 │   ├── cpmcp / cpmcp.exe – CP/M-Dateikopier-Tool
 │   ├── cpmls / cpmls.exe – CP/M-Dateilisten-Tool
 │   ├── m80.com           – Macro-Assembler (CP/M-Programm)
@@ -243,7 +246,13 @@ Im dritten Tab wird das Build-Ziel festgelegt:
 Zusätzlich kann gewählt werden:
 
 - **Clean vor Build:** Löscht alte Build-Artefakte vor dem Bauen
-- **Diskettentyp:** 780 kByte (A5120 mit Bootspuren) oder 800 kByte (PC1715)
+- **Diskettentyp:** 780 kByte (A5120 mit Bootspuren) oder 800 kByte (PC1715). Er muss zur Variante passen, sonst bricht der Build ab: die Diskette wäre nicht bootfähig.
+
+### Auf Laufwerk schreiben
+
+Das Ziel baut die Diskette und schreibt sie über einen Greaseweazle auf die eingelegte Diskette. **Deren bisheriger Inhalt geht verloren.** Jede Spur wird zur Kontrolle zurückgelesen; die Diskette darf unformatiert sein.
+
+Geschrieben wird mit `gw`, das bei Bedarf automatisch nachgeladen wird. Ist [k1520emu](https://github.com/olliy78/k1520emu) in einer Version mit dem Befehl `write-image` (neuer als 0.4.0) vorhanden, übernimmt stattdessen dessen DiskTool. Gesucht wird es im Nachbarordner `../a5120emu` (Quellbaum), in `~/K1520emu` und unter Windows in den Vorgabeordnern des Installers. Liegt es woanders, die Umgebungsvariable `K1520_HOME` auf seinen Ordner setzen.
 
 ### Build starten
 
@@ -265,8 +274,8 @@ Der Build-Prozess umfasst folgende automatische Schritte:
 4. BIOS-Quelle mit `cparun m80` assemblieren (erzeugt Listing und `.erl`-Datei)
 5. Ladeadresse `/p:` aus dem Assembler-Log extrahieren
 6. Mit `cparun linkmt` zu `@OS.COM` linken
-7. Bootsektor (`bootsec.bin`) ins Image schreiben (falls Diskettenimage gewählt)
-8. Zusatzdateien aus `additions/` auf das Image kopieren
+7. Diskette mit Bootsektor (`bootsec.bin`) anlegen (falls Diskettenimage gewählt)
+8. `@OS.COM` und Zusatzdateien aus `additions/` kopieren (bei gleichem Namen gilt die Datei der Variante), Dateisystem prüfen
 9. Optional: Image in HFE/SCP konvertieren oder auf Diskette schreiben
 
 `cparun` (bzw. `cparun.exe` unter Windows) ist ein in C++ geschriebener CP/M-Emulator, dessen Quelltext im Projekt enthalten ist.
@@ -313,8 +322,10 @@ python3 tools/writeDiskUI.py
 
 Die Diskettenformate für das Erstellen von Images und das Einlesen von Disketten sind in zwei Dateien beschrieben:
 
-- **`diskdefs`**: CP/M-Dateisystem-Definitionen (Sektorgröße, Anzahl der Tracks, Verzeichnisstruktur). Wird von cpmtools (`cpmcp`, `cpmls`) und beim Erstellen von Images verwendet.
-- **`cpaFormates.cfg`**: Physikalische Diskettengeometrie und Aufzeichnungsverfahren (Zylinder, Köpfe, MFM-Codierung). Wird von Greaseweazle beim direkten Diskettenzugriff verwendet.
+- **`diskdefs`**: CP/M-Dateisystem-Definitionen (Sektorgröße, Anzahl der Tracks, Verzeichnisstruktur). Wird von cpmtools (`cpmcp`, `cpmls`) in `readDiskUI` und `writeDiskUI` verwendet.
+- **`cpaFormates.cfg`**: Physikalische Diskettengeometrie und Aufzeichnungsverfahren (Zylinder, Köpfe, MFM-Codierung). Wird von Greaseweazle in `readDiskUI`, `writeDiskUI` und bei den Build-Zielen SCP und Laufwerk verwendet.
+
+Die Systemdisketten des Builds verwenden dagegen den Formatkatalog des k1520DiskTool (`tools/formats.yaml`).
 
 Beide Dateien können angepasst werden, wenn z.B. Disketten von anderen Systemen gelesen oder für andere Formate Images erstellt werden sollen.
 
@@ -408,7 +419,7 @@ Die CPA-Workbench (alle eigenen Skripte, Buildsysteme und Dokumente in diesem Re
 
 - Die MIT-Lizenz gilt **ausschließlich** für die eigenen Dateien der CPA-Workbench (Skripte, Buildsystem, Dokumentation).
 - Das Betriebssystem **CP/A** sowie alle mitgelieferten Originaldateien aus CP/A (einschließlich `cpa_doc.txt`) unterliegen anderen Lizenzen und sind von der MIT-Lizenz ausgenommen.
-- Die externen Tools im Ordner `tools/` (Greaseweazle, cpmtools, m80, linkmt) stehen jeweils unter eigenen Lizenzen.
+- Die externen Tools im Ordner `tools/` (Greaseweazle, k1520DiskTool, cpmtools, m80, linkmt) stehen jeweils unter eigenen Lizenzen.
 
 ---
 

@@ -38,7 +38,8 @@ config BUILD_TARGET_DISKIMAGESCP
 config BUILD_TARGET_WRITEIMAGE
     bool "Diskettenimage auf Laufwerk schreiben"
     help
-        Schreibt nach dem Build das Diskettenimage direkt auf ein physikalisches Laufwerk (z.B. mit gw).
+        Schreibt nach dem Build das Diskettenimage direkt auf die eingelegte Diskette. Ihr bisheriger Inhalt
+        geht verloren. Gebraucht wird ein Greaseweazle (siehe README).
 
 endchoice
 
@@ -65,6 +66,7 @@ choice
     default BUILD_DISKTYPE_780K
     help
         Wähle den Diskettentyp für das erzeugte Image. Es muss genau eine Option gewählt werden.
+        Der Typ muss zur Systemvariante passen: PC 1715 braucht 800 kByte, die A5120-Varianten 780 kByte.
 
 config BUILD_DISKTYPE_780K
     bool "780 kByte mit 3 System-Spuren und A5120 CP/A loader"

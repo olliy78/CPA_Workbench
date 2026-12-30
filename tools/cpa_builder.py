@@ -9,9 +9,9 @@ durch reines Python. Es steuert den gesamten Build-Prozess:
 
   - Assemblierung der Z80-Quellen mit M80 (via cparun CP/M-Emulator)
   - Linken der erzeugten ERL-Module mit LINKMT zu @OS.COM
-  - Erzeugung von Diskettenimages (IMG-Format, gefüllt mit 0xE5)
-  - Konvertierung in HFE- und SCP-Formate (via Greaseweazle)
-  - Schreiben auf physikalische Diskettenlaufwerke (via Greaseweazle)
+  - Erzeugung von Diskettenimages (IMG und HFE) mit dem k1520DiskTool
+  - Konvertierung ins SCP-Format (via Greaseweazle)
+  - Schreiben auf physikalische Diskettenlaufwerke (k1520emu, ersatzweise Greaseweazle gw)
 
 Die Build-Engine arbeitet plattformübergreifend:
   - Linux: M80/LINKMT werden über cparun (eigener CP/M-Emulator) ausgeführt
@@ -28,6 +28,7 @@ import os
 import re
 import sys
 import glob
+import json
 import shutil
 import venv
 import platform
@@ -50,17 +51,21 @@ class CPABuilder:
     # Verzeichnis-Konstanten (relativ zum Projektverzeichnis)
     BUILD_DIR = 'build'               # Ausgabeverzeichnis für Build-Artefakte
     ADDITIONS_DIR = 'additions'        # Zusätzliche Dateien für die Diskette
-    TOOLS_DIR = 'tools'                # cparun, cpmcp, cpmls, m80.com, linkmt.com
+    TOOLS_DIR = 'tools'                # cparun, k1520disktool, m80.com, linkmt.com
     GW_VERSION        = '1.23'
     GW_INSTALL_URL    = 'git+https://github.com/keirf/greaseweazle@latest'
     GW_WIN64_ZIP_URL  = f'https://github.com/keirf/greaseweazle/releases/download/v{GW_VERSION}/greaseweazle-{GW_VERSION}-win64.zip'
     GW_WIN64_EXE_PATH = f'greaseweazle-{GW_VERSION}/gw.exe'  # Pfad der exe im ZIP
-    CFG_FILE = 'cpaFormates.cfg'       # Greaseweazle-Formatdefinitionen
+    CFG_FILE = 'cpaFormates.cfg'       # Greaseweazle-Formatdefinitionen (SCP und gw write)
 
-    # Vorgabe-Diskettenformat (780k ohne separaten Bootsektor)
-    DEFAULT_FORMAT = 'cpa780'
-    DEFAULT_IMAGE_SIZE = 780
-    DEFAULT_DISKDEF = 'cpa780_withoutBoot'
+    # Diskettentypen: Name in cpaFormates.cfg, Dateisystem des k1520DiskTool, Beschreibung.
+    DISK_780K = ('cpa780', 'cpa_ds80_5x1024_boot', '780K (A5120)')
+    DISK_800K = ('cpa800', 'cpa1715_ds80_5x1024_boot', '800K (PC 1715)')
+
+    # Umgebungsvariable: Wurzel einer k1520emu-Installation oder ihres Quellbaums.
+    # Benutzt wird sie nur zum Beschreiben echter Disketten (sonst uebernimmt das gw);
+    # Images baut das mitgelieferte tools/k1520disktool.
+    K1520_HOME_ENV = 'K1520_HOME'
 
     # Bootsektor-Quellen (nach tools/bootsec verschoben)
     BOOTSEC_SRC_DIR = os.path.join('tools', 'bootsec', 'src')
@@ -108,18 +113,16 @@ class CPABuilder:
         """Plattformspezifische Pfade und Kommandos ermitteln.
 
         M80/LINKMT werden über cparun (eigener CP/M-Emulator) ausgeführt.
-        cpmtools (cpmcp/cpmls) befinden sich im tools/-Verzeichnis.
+        Diskettenimages baut das k1520DiskTool (tools/k1520disktool).
         """
         is_linux = platform.system() == 'Linux'
 
         if is_linux:
             self.cparun = os.path.join('tools', 'cparun')
-            self.cpmcp = os.path.join('tools', 'cpmcp')
-            self.cpmls = os.path.join('tools', 'cpmls')
+            self.disktool = os.path.join('tools', 'k1520disktool')
         else:
             self.cparun = os.path.join('tools', 'cparun.exe')
-            self.cpmcp = os.path.join('tools', 'cpmcp.exe')
-            self.cpmls = os.path.join('tools', 'cpmls.exe')
+            self.disktool = os.path.join('tools', 'k1520disktool.exe')
 
         self.gw_cmd = None  # Wird bei Bedarf durch _ensure_gw() gesetzt
 
@@ -213,7 +216,7 @@ class CPABuilder:
         """Log-Nachricht ausgeben."""
         self.log_callback(msg)
 
-    def _run(self, cmd, cwd=None, check=True, timeout=120, stream=False):
+    def _run(self, cmd, cwd=None, check=True, timeout=120, env=None):
         """Externen Befehl ausführen, Ausgabe loggen und optional Fehler werfen.
 
         Args:
@@ -223,50 +226,28 @@ class CPABuilder:
             cwd: Arbeitsverzeichnis (Standard: self.project_dir)
             check: Bei True wird bei Rückgabewert != 0 ein RuntimeError geworfen
             timeout: Timeout in Sekunden (Standard: 120, None = kein Timeout)
-            stream: Bei True wird die Ausgabe via Popen live angezeigt (kein Timeout).
-                    stdout und stderr werden zusammengeführt – geeignet für
-                    lange laufende Befehle wie 'gw write' (Diskette schreiben).
+            env: Umgebung des Befehls (Standard: die eigene)
         Returns:
             subprocess.CompletedProcess Objekt mit stdout/stderr
         """
         cwd = cwd or self.project_dir
         self.log(f"  > {' '.join(cmd)}")
         try:
-            if stream:
-                # Streaming-Modus: Ausgabe Zeile für Zeile in Echtzeit anzeigen.
-                # stderr wird nach stdout umgeleitet (gw schreibt Fortschritt auf stderr).
-                # Kein Timeout – Befehl läuft bis zum natürlichen Ende.
-                with subprocess.Popen(
-                    cmd, cwd=cwd,
-                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                    text=True, errors='replace', bufsize=1
-                ) as proc:
-                    for line in proc.stdout:
-                        line = line.rstrip('\r\n')
-                        if line:
-                            self.log(f"    {line}")
-                    returncode = proc.wait()
-                if check and returncode != 0:
-                    raise RuntimeError(
-                        f"Befehl fehlgeschlagen (exit {returncode}): {' '.join(cmd)}"
-                    )
-                return subprocess.CompletedProcess(cmd, returncode, '', '')
-            else:
-                result = subprocess.run(
-                    cmd, cwd=cwd, capture_output=True, text=True,
-                    timeout=timeout, errors='replace'
+            result = subprocess.run(
+                cmd, cwd=cwd, env=env, capture_output=True, text=True,
+                timeout=timeout, errors='replace'
+            )
+            if result.stdout.strip():
+                for line in result.stdout.strip().splitlines():
+                    self.log(f"    {line}")
+            if result.stderr.strip():
+                for line in result.stderr.strip().splitlines():
+                    self.log(f"    {line}")
+            if check and result.returncode != 0:
+                raise RuntimeError(
+                    f"Befehl fehlgeschlagen (exit {result.returncode}): {' '.join(cmd)}"
                 )
-                if result.stdout.strip():
-                    for line in result.stdout.strip().splitlines():
-                        self.log(f"    {line}")
-                if result.stderr.strip():
-                    for line in result.stderr.strip().splitlines():
-                        self.log(f"    {line}")
-                if check and result.returncode != 0:
-                    raise RuntimeError(
-                        f"Befehl fehlgeschlagen (exit {result.returncode}): {' '.join(cmd)}"
-                    )
-                return result
+            return result
         except FileNotFoundError:
             raise RuntimeError(f"Programm nicht gefunden: {cmd[0]}")
         except subprocess.TimeoutExpired:
@@ -438,15 +419,19 @@ class CPABuilder:
     # --- Disk-Format ---
 
     def _get_disk_format(self, config):
-        """Diskettenformat aus der Konfiguration ermitteln.
+        """Diskettentyp aus der Konfiguration ermitteln (DISK_780K oder DISK_800K).
 
-        Returns:
-            tuple: (format_name, size_kb, diskdef_name)
-            z.B. ('cpa800', 800, 'cpa800') oder ('cpa780', 780, 'cpa780_withoutBoot')
+        Der Typ muss zum Bootkopf der Variante passen: der PC 1715 bootet nur von 800K
+        (Bootkopf im Verzeichnis), der A5120 nur von 780K (SYL-Lader in den Systemspuren).
         """
-        if config.get('CONFIG_BUILD_DISKTYPE_800K') == 'y':
-            return 'cpa800', 800, 'cpa800'
-        return 'cpa780', 780, 'cpa780_withoutBoot'
+        typ = self.DISK_800K if config.get('CONFIG_BUILD_DISKTYPE_800K') == 'y' else self.DISK_780K
+        variant = self.get_variant(config)
+        soll = self.DISK_800K if variant in self.BOOTSEC_PER_VARIANT else self.DISK_780K
+        if typ != soll:
+            raise RuntimeError(
+                f"Diskettentyp {typ[2]} passt nicht zur Variante '{variant}': die Diskette waere "
+                f"nicht bootfaehig. Bitte in den Build-Optionen {soll[2]} waehlen.")
+        return typ
 
     # -----------------------------------------------------------------------
     # Bootsektor bauen - bootsec.bin ueber externes Skript erzeugen
@@ -773,107 +758,72 @@ class CPABuilder:
         return m.group(1) if m else None
 
     # -----------------------------------------------------------------------
-    # Diskettenimage - IMG-Format mit Bootsektor und Dateien
+    # Diskettenimage - mit dem k1520DiskTool
     # -----------------------------------------------------------------------
 
-    def build_diskimage(self, config):
-        """Diskettenimage im IMG-Format erstellen.
+    def _run_disktool(self, *args):
+        """tools/k1520disktool aufrufen (Exit != 0 wird zum RuntimeError)."""
+        # Der Formatkatalog liegt neben dem Programm, nicht in einer Installation.
+        env = dict(os.environ, K1520_FORMATS=self._abs(os.path.join('tools', 'formats.yaml')))
+        return self._run([self._abs(self.disktool), *args], env=env)
 
-        Entspricht dem 'diskimage'-Target des originalen Makefiles.
-        Ablauf in 5 Schritten:
-        1. Leeres Image erzeugen (mit 0xE5 gefüllt, CP/M-Standard)
-        2. @os.com ins Image kopieren (mit cpmcp)
-        3. Dateien aus additions/ (variantenspezifisch + allgemein) hinzufügen
-        4. Disketteninhalt zur Kontrolle anzeigen (cpmls)
-        5. Bootsektor einfügen (je nach Format am Anfang oder als Präfix)
+    def _disk_files(self, variant):
+        """Dateien der Systemdiskette in der Reihenfolge des Kopierens.
+
+        @os.com steht vorn: der Bootkopf des PC 1715 setzt sie an den Anfang.  Dann folgen
+        additions/<variante>/ und additions/.  Bei gleichem Namen gilt die Datei der Variante.
+        """
+        dateien = {'@OS.COM': os.path.join(self.BUILD_DIR, '@os.com')}
+        for ordner in (os.path.join(self.ADDITIONS_DIR, variant), self.ADDITIONS_DIR):
+            if not os.path.isdir(self._abs(ordner)):
+                continue
+            for fname in sorted(os.listdir(self._abs(ordner))):
+                pfad = os.path.join(ordner, fname)
+                if fname.startswith('.') or not os.path.isfile(self._abs(pfad)):
+                    continue
+                if fname.upper() in dateien:
+                    self.log(f"  [INFO] {pfad} uebergangen, es gilt {dateien[fname.upper()]}")
+                    continue
+                dateien[fname.upper()] = pfad
+        return list(dateien.values())
+
+    def build_diskimage(self, config):
+        """Bootfaehiges Diskettenimage build/cpadisk.img erstellen.
+
+        1. Leere Diskette mit Bootabbild anlegen
+        2. @os.com und die Dateien aus additions/ kopieren
+        3. Dateisystem pruefen und Inhalt anzeigen
         """
         variant = self.get_variant(config)
         if not variant:
             raise RuntimeError("Keine Systemvariante gewählt!")
 
         paths = self._paths(variant)
-        fmt, size, diskdef = self._get_disk_format(config)
-        build_dir = paths['build_dir']
-        tmp_image = os.path.join(build_dir, 'cpadisk.img.tmp')
-        final_image = os.path.join(build_dir, 'cpadisk.img')
+        _, fs, typ_text = self._get_disk_format(config)
+        image = os.path.join(paths['build_dir'], 'cpadisk.img')
         bootsector = paths['bootsector']
-        os_target = paths['os_target']
 
-        if not os.path.isfile(self._abs(os_target)):
+        if not os.path.isfile(self._abs(paths['os_target'])):
             raise RuntimeError("@OS.COM nicht gefunden! Zuerst 'os' bauen.")
+        if not os.path.isfile(self._abs(bootsector)):
+            raise RuntimeError(f"Bootsektor nicht gefunden: {bootsector}")
 
-        # STEP 1: Leeres Image erzeugen (mit 0xE5 gefüllt)
-        self.log(f"[STEP 1] Erzeuge leeres Image ({size}k, Format: {fmt})")
-        data = bytes([0xE5]) * (size * 1024)
-        with open(self._abs(tmp_image), 'wb') as f:
-            f.write(data)
+        # Auch das alte HFE/SCP entfernen: sie gehoerten sonst zu einem frueheren Stand.
+        for endung in ('img', 'hfe', 'scp'):
+            alt = self._abs(os.path.join(paths['build_dir'], f'cpadisk.{endung}'))
+            if os.path.isfile(alt):
+                os.remove(alt)
 
-        if fmt == 'cpa800' and os.path.isfile(self._abs(bootsector)):
-            # Bootblock am Anfang der Dateizuordnungstabelle einfügen (cpa800)
-            self.log("[STEP 1b] Erzeuge pseudo-Bootblock")
-            with open(self._abs(bootsector), 'rb') as bs:
-                boot_data = bs.read(32)
-            with open(self._abs(tmp_image), 'r+b') as f:
-                f.write(boot_data)
+        self.log(f"[STEP 1] Lege Diskette an: {typ_text}, Bootsektor {bootsector}")
+        self._run_disktool('create', image, '--fs', fs, '--boot', bootsector)
 
-        # STEP 2: @os.com ins Image kopieren
-        self.log(f"[STEP 2] Kopiere @os.com ins Image (Format: {fmt})")
-        self._run([self.cpmcp, '-f', diskdef, tmp_image, os_target, '0:@os.com'])
+        self.log("[STEP 2] Kopiere @os.com und die Dateien aus additions/")
+        self._run_disktool('put', image, *self._disk_files(variant), '--fs', fs, '--no-backup')
 
-        if fmt == 'cpa800' and os.path.isfile(self._abs(bootsector)):
-            # Spur 0 bootfähig machen: vollständigen Bootsektor am Image-Anfang einfügen
-            self.log("[STEP 2b] Fixe Spur 0 für Bootfähigkeit")
-            with open(self._abs(bootsector), 'rb') as bs:
-                boot_data = bs.read(128)  # 4 × 32 bytes
-            with open(self._abs(tmp_image), 'r+b') as f:
-                f.write(boot_data)
-
-        # STEP 3: Dateien aus additions/ hinzufügen
-        # Zuerst variantenspezifische (z.B. additions/bc_a5120/), dann allgemeine
-        additions_sys = os.path.join(paths['additions_dir'], variant)
-        if os.path.isdir(self._abs(additions_sys)):
-            self.log(f"[STEP 3a] Kopiere variantenspezifische Dateien aus 'additions/{variant}'")
-            for fname in sorted(os.listdir(self._abs(additions_sys))):
-                fpath = os.path.join(additions_sys, fname)
-                if os.path.isfile(self._abs(fpath)):
-                    self.log(f"  [ADD] {fname} (variantenspezifisch)")
-                    self._run([self.cpmcp, '-f', diskdef, tmp_image, fpath, f'0:{fname}'])
-
-        self.log(f"[STEP 3b] Kopiere allgemeine Dateien aus 'additions/'")
-        for fname in sorted(os.listdir(self._abs(paths['additions_dir']))):
-            fpath = os.path.join(paths['additions_dir'], fname)
-            if os.path.isfile(self._abs(fpath)):
-                self.log(f"  [ADD] {fname}")
-                self._run([self.cpmcp, '-f', diskdef, tmp_image, fpath, f'0:{fname}'])
-
-        # STEP 4: Disketteninhalt zur Kontrolle anzeigen
-        self.log("[STEP 4] Dateien im Image:")
-        self._run([self.cpmls, '-Ff', diskdef, tmp_image])
-
-        # STEP 5: Bootsektor einfügen
-        # cpa780: Bootsektor wird als Präfix vorangestellt (separate Spur 0)
-        # cpa800: Bootsektor ist bereits im Image enthalten
-        if fmt == 'cpa780' and os.path.isfile(self._abs(bootsector)):
-            self.log(f"[STEP 5] Füge Bootsektor als Präfix hinzu ({os.path.basename(bootsector)})")
-            with open(self._abs(bootsector), 'rb') as bs:
-                boot_data = bs.read()
-            with open(self._abs(tmp_image), 'rb') as tmp:
-                image_data = tmp.read()
-            with open(self._abs(final_image), 'wb') as out:
-                out.write(boot_data)
-                out.write(image_data)
-        elif fmt == 'cpa780':
-            self.log("[WARNUNG] Bootsektor nicht gefunden!")
-            shutil.copy2(self._abs(tmp_image), self._abs(final_image))
-        else:
-            self.log("[STEP 5] Bootsektor nicht nötig (im Image enthalten)")
-            shutil.copy2(self._abs(tmp_image), self._abs(final_image))
-
-        # Aufräumen: Temporäres Image löschen
-        tmp_abs = self._abs(tmp_image)
-        if os.path.isfile(tmp_abs):
-            os.remove(tmp_abs)
-        self.log(f"[DONE] Diskettenimage erstellt: {final_image}")
+        self.log("[STEP 3] Pruefe die Diskette")
+        self._run_disktool('check', image, '--fs', fs)
+        self._run_disktool('ls', image, '-l', '--fs', fs)
+        self.log(f"[DONE] Diskettenimage erstellt: {image}")
 
     # -----------------------------------------------------------------------
     # HFE/SCP-Konvertierung und Diskette schreiben
@@ -881,20 +831,15 @@ class CPABuilder:
 
     def build_hfe_image(self, config):
         """Diskettenimage in HFE-Format konvertieren (für HxC Floppy-Emulator)."""
-        self._ensure_gw()
-        final_image = os.path.join(self.BUILD_DIR, 'cpadisk.img')
+        image = os.path.join(self.BUILD_DIR, 'cpadisk.img')
         hfe_image = os.path.join(self.BUILD_DIR, 'cpadisk.hfe')
-        fmt, _, _ = self._get_disk_format(config)
+        _, fs, _ = self._get_disk_format(config)
 
-        if not os.path.isfile(os.path.join(self.project_dir, final_image)):
+        if not os.path.isfile(self._abs(image)):
             raise RuntimeError("cpadisk.img nicht gefunden! Zuerst Diskettenimage erstellen.")
 
-        self.log(f"[STEP] Konvertiere nach HFE (Format: {fmt})")
-        self._run([
-            self.gw_cmd, 'convert',
-            f'--diskdefs={self.CFG_FILE}', f'--format={fmt}',
-            final_image, hfe_image
-        ])
+        self.log("[STEP] Konvertiere nach HFE")
+        self._run_disktool('save-as', image, hfe_image, '--fs', fs)
         self.log(f"[DONE] HFE-Image erstellt: {hfe_image}")
 
     def build_scp_image(self, config):
@@ -915,22 +860,121 @@ class CPABuilder:
         ])
         self.log(f"[DONE] SCP-Image erstellt: {scp_image}")
 
-    def write_image(self, config):
-        """Diskettenimage auf physikalisches Diskettenlaufwerk schreiben (via Greaseweazle)."""
-        self._ensure_gw()
-        final_image = os.path.join(self.BUILD_DIR, 'cpadisk.img')
-        fmt, _, _ = self._get_disk_format(config)
+    def _find_physical_disktool(self):
+        """Aufruf des DiskTools fuer echte Laufwerke suchen.
 
-        if not os.path.isfile(os.path.join(self.project_dir, final_image)):
+        Dieser Teil ist Python (Greaseweazle-Paket) und gehoert zu einer Installation oder
+        einem Quellbaum von k1520emu; tools/k1520disktool kann nur Images.
+
+        Returns:
+            list: Befehl ohne Argumente (Interpreter, main.py) oder None, wenn es kein
+            k1520emu gibt, das 'write-image' kennt.
+        """
+        windows = platform.system() == 'Windows'
+        eingestellt = os.environ.get(self.K1520_HOME_ENV)
+        # Eine gesetzte Variable gilt allein: ein Tippfehler darin soll auffallen und
+        # nicht still eine andere Installation benutzen.
+        wurzeln = [eingestellt] if eingestellt else [
+            os.path.join(os.path.dirname(self.project_dir), 'a5120emu'),
+            os.path.join(os.path.expanduser('~'), 'K1520emu'),
+        ]
+        if windows and not eingestellt:
+            # Vorgaben des Installers: "nur fuer mich" und "fuer alle".
+            if os.environ.get('LOCALAPPDATA'):
+                wurzeln.append(os.path.join(os.environ['LOCALAPPDATA'], 'Programs', 'K1520emu'))
+            if os.environ.get('ProgramFiles'):
+                wurzeln.append(os.path.join(os.environ['ProgramFiles'], 'K1520emu'))
+        python = os.path.join('Scripts', 'python.exe') if windows else os.path.join('bin', 'python3')
+        for wurzel in wurzeln:
+            # Installation und Quellbaum sind gleich aufgebaut: venv/ und app/disktool/.
+            interpreter = os.path.join(wurzel, 'venv', python)
+            haupt = os.path.join(wurzel, 'app', 'disktool', 'main.py')
+            if not (os.path.isfile(interpreter) and os.path.isfile(haupt)):
+                continue
+            # Aeltere Fassungen kennen den Befehl nicht.  Das steht im Programmtext und
+            # laesst sich so entscheiden, bevor ein Laufwerk anlaeuft.
+            try:
+                with open(os.path.join(wurzel, 'app', 'disktool', 'physical_cli.py'),
+                          encoding='utf-8') as f:
+                    kennt_befehl = '"write-image"' in f.read()
+            except OSError:
+                kennt_befehl = False
+            if kennt_befehl:
+                return [interpreter, haupt]
+            self.log(f"[INFO] {wurzel} kennt 'write-image' noch nicht.")
+        if eingestellt:
+            raise RuntimeError(
+                f"{self.K1520_HOME_ENV}={eingestellt}: dort liegt kein k1520emu, das Disketten "
+                "schreiben kann. Variable berichtigen oder loeschen (dann schreibt gw).")
+        return None
+
+    def write_image(self, config):
+        """Diskettenimage auf eine echte Diskette schreiben (ueber einen Greaseweazle).
+
+        Der bisherige Inhalt der Diskette geht verloren.  Jede Spur wird zurueckgelesen.
+        Geschrieben wird mit k1520emu, wenn eines da ist, sonst mit gw.  Entschieden wird
+        VOR dem Schreiben: nach einem Fehler wird nicht der andere Weg versucht.
+        """
+        image = self._abs(os.path.join(self.BUILD_DIR, 'cpadisk.img'))
+        fmt, fs, _ = self._get_disk_format(config)
+        if not os.path.isfile(image):
             raise RuntimeError("cpadisk.img nicht gefunden! Zuerst Diskettenimage erstellen.")
 
-        self.log("[STEP] Schreibe Diskettenimage auf Laufwerk")
-        self._run([
-            self.gw_cmd, 'write',
-            f'--diskdefs={self.CFG_FILE}', f'--format={fmt}',
-            final_image
-        ], stream=True)
-        self.log("[DONE] Diskettenimage auf Laufwerk geschrieben.")
+        disktool = self._find_physical_disktool()
+        if disktool:
+            self.log("[STEP] Schreibe Diskettenimage auf Laufwerk (k1520emu)")
+            self._write_with_disktool(disktool, fs, image)
+        else:
+            self._ensure_gw()
+            self.log("[STEP] Schreibe Diskettenimage auf Laufwerk (gw)")
+            self._write_with_gw(fmt, image)
+        self.log("[DONE] Diskettenimage auf Laufwerk geschrieben und geprueft.")
+
+    def _write_with_gw(self, fmt, image):
+        """Image mit 'gw write' schreiben; die Ausgabe erscheint fortlaufend im Log."""
+        cmd = [self.gw_cmd, 'write', f'--diskdefs={self.CFG_FILE}', f'--format={fmt}', image]
+        self.log(f"  > {' '.join(cmd)}")
+        # Ohne Zeitgrenze: eine Diskette dauert Minuten.  gw meldet auf stderr.
+        with subprocess.Popen(cmd, cwd=self.project_dir, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, errors='replace',
+                              bufsize=1) as proc:
+            for zeile in proc.stdout:
+                if zeile.strip():
+                    self.log(f"    {zeile.rstrip()}")
+            rc = proc.wait()
+        if rc != 0:
+            raise RuntimeError(f"Diskette nicht geschrieben: gw endete mit {rc}")
+
+    def _write_with_disktool(self, disktool, fs, image):
+        """Image mit dem k1520DiskTool schreiben (JSON-Zeilen, siehe --progress=json)."""
+        cmd = disktool + ['--physical', '--write', '--progress=json', '--fs', fs,
+                          'write-image', image]
+        self.log(f"  > {' '.join(cmd)}")
+        fehler, fertig, gemeldet = '', False, -10
+        with subprocess.Popen(cmd, cwd=self.project_dir, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, encoding='utf-8',
+                              errors='replace', bufsize=1) as proc:
+            for zeile in proc.stdout:
+                try:
+                    satz = json.loads(zeile)
+                    art = satz['art']
+                except (ValueError, TypeError, KeyError):
+                    # Kein Protokoll: Text von stderr (z. B. ein Python-Fehler) unveraendert zeigen.
+                    if zeile.strip():
+                        self.log(f"    {zeile.rstrip()}")
+                    continue
+                if art == 'fortschritt':
+                    prozent = int(satz['anteil'] * 100)
+                    if prozent >= gemeldet + 10:        # nicht jede der 160 Spuren melden
+                        gemeldet = prozent
+                        self.log(f"    {prozent} % - {satz['text']}")
+                elif art == 'fehler':
+                    fehler = satz['text']
+                elif art == 'fertig':
+                    fertig = True
+            rc = proc.wait()
+        if rc != 0 or not fertig:
+            raise RuntimeError(f"Diskette nicht geschrieben: {fehler or f'DiskTool endete mit {rc}'}")
 
     # -----------------------------------------------------------------------
     # Gesamt-Build - Orchestriert alle Build-Schritte für ein Target
@@ -942,7 +986,7 @@ class CPABuilder:
         Die Targets sind kaskadierend aufgebaut:
         - 'os': Nur @OS.COM assemblieren und linken
         - 'diskimage': OS + Diskettenimage (IMG)
-        - 'diskimagehfe': OS + IMG + HFE-Konvertierung
+        - 'diskimagehfe': OS + IMG + HFE
         - 'diskimagescp': OS + IMG + SCP-Konvertierung
         - 'writeimage': OS + IMG + auf Diskette schreiben
 
@@ -951,6 +995,8 @@ class CPABuilder:
             config: Config-Dict mit allen Konfigurationsoptionen
         """
         self.log(f"[START] Build-Target: {target}")
+        if target != 'os':
+            self._get_disk_format(config)       # unpassenden Diskettentyp vor dem Bau melden
 
         if target in ('os', 'diskimage', 'diskimagehfe', 'diskimagescp', 'writeimage'):
             self.build_os(config)
