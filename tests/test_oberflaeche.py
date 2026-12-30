@@ -4,6 +4,7 @@ Bedient wird wie vom Anwender: Mausklicks, Tasten und Aktionen, nicht die innere
 """
 
 import re
+import shutil
 
 import pytest
 from conftest import PROJEKT, VARIANTEN
@@ -107,6 +108,49 @@ def test_unpassender_diskettentyp_warnt_sofort(fenster):
     assert fenster.info_bar.stufe == ''
 
 
+def test_gesperrte_optionen_sind_sichtbar_aber_nicht_waehlbar(fenster):
+    fenster.variante_waehlen('bc_a5120')
+    view = fenster.system_view
+    cpu = next(w for w in view.wahlen if w.configs[0].name == 'SYSTEM_CPU_K2521')
+    frei = {c.name for i, c in enumerate(cpu.configs) if cpu.feld.model().item(i).isEnabled()}
+    assert frei == {'SYSTEM_CPU_K2526'}
+    assert 'Nicht wählbar: K2521' in cpu.hilfe.text()
+    cpu.feld.setFocus()
+    vorher = cpu.feld.currentIndex()
+    for taste in (Qt.Key_Up, Qt.Key_Down):
+        QTest.keyClick(cpu.feld, taste)
+        assert cpu.feld.currentIndex() == vorher
+    platte = view.schalter['SYSTEM_HARDDISK_SUPPORT']
+    assert not platte.isEnabled() and platte.toolTip()
+
+
+def test_gesperrter_schalter_laesst_sich_ausschalten(fenster_bauer, projekt):
+    """Er kann aus einer älteren Fassung noch in den Quellen stehen."""
+    bios = projekt / 'src' / 'bc_a5120' / 'bios.mac'
+    text, anzahl = re.subn(rb'(?m)^(hdsk\s+equ\s+)0', rb'\g<1>1', bios.read_bytes(), count=1)
+    assert anzahl
+    bios.write_bytes(text)
+    fenster = fenster_bauer()
+    fenster.variante_waehlen('bc_a5120')
+    platte = fenster.system_view.schalter['SYSTEM_HARDDISK_SUPPORT']
+    assert fenster.info_bar.stufe == 'fehler' and platte.isEnabled()
+    platte.click()
+    assert fenster.info_bar.stufe == '' and not platte.isEnabled()
+
+
+def test_unzulaessige_konfiguration_wird_sofort_gemeldet_und_nicht_gebaut(fenster, projekt):
+    fenster.variante_waehlen('bc_a5120')
+    vorher = quellen(projekt)
+    schalte(fenster.system_view, 'SYSTEM_MONITOR')
+    schalte(fenster.system_view, 'SYSTEM_STOP_FUNCTION', False)
+    assert fenster.info_bar.stufe == 'fehler' and 'STOP-Taste' in fenster.info_bar.text()
+    fenster.act_patchen.trigger()
+    fenster.act_bauen.trigger()
+    assert not fenster.baut and quellen(projekt) == vorher
+    schalte(fenster.system_view, 'SYSTEM_STOP_FUNCTION')
+    assert fenster.info_bar.stufe == ''
+
+
 def test_diskette_ueberschreiben_nur_nach_rueckfrage(fenster, monkeypatch):
     fenster.variante_waehlen('bc_a5120')
     waehle(fenster.build_view, 'BUILD_TARGET_WRITEIMAGE')
@@ -154,7 +198,8 @@ def test_hilfetext_folgt_der_auswahl(fenster):
     assert len(texte) > 1
 
 
-def test_variante_ohne_systemkonfiguration(fenster):
+def test_variante_ohne_systemkonfiguration(fenster, projekt):
+    shutil.rmtree(projekt / 'config' / 'bc_a5120_920615')
     fenster.variante_waehlen('bc_a5120_920615')
     assert not fenster.system_view.wahlen
     assert fenster.patchen()

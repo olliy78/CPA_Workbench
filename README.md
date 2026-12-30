@@ -58,14 +58,14 @@ Durch die automatisierte Erstellung und das Schreiben von bootfähigen Systemdis
 
 BIOS-Stand vom 15.06.1992, laut Startmeldung zuletzt von J. Felgentreu geändert. Grundlage ist CP/A von 1987, also ein älterer Stand
 als `bc_a5120` (25.09.1989); 1991/92 kamen eigene Anpassungen dazu. Es fehlen unter anderem die RAM-Floppys RAF und NANOS-RAF und der
-Warmstart mit `@CCP.COM`. Eine Systemkonfiguration im Menü gibt es nicht, Einstellungen stehen in `src/bc_a5120_920615/BIOP.MAC`.
+Warmstart mit `@CCP.COM`. Die Einstellungen der `BIOP.MAC` stehen im Systemmenü.
 Bis Version 0.4.0 hieß die Variante irreführend `pc_1715_870330`; auf dem PC 1715 läuft sie nicht.
 
 ## Variante `gide_a5120` (GIDE-CP/A für A5120 / K8924)
 
 CP/A von Klaus Wilfling (Stand 31.07.2025) mit **fest im BIOS eingebautem GIDE-Treiber** (bis 8 Laufwerke zu 8 MB, Plattenformat nach
-Heiko Poppe), RTC 72421 der GUN-Karte, Farb-BWS (Heiko Poppe) oder K7024. Die Einstellungen der `SETUP.MAC` (Bildschirmkarte, Anzahl
-Floppy-/GIDE-Laufwerke, GIDE-Basisadresse, RTC, CCP-Nachladen) stehen im Systemmenü. Beim Bauen entsteht zusätzlich
+Heiko Poppe), RTC 72421 der GUN-Karte, Farb-BWS (Heiko Poppe) oder K7024. Im Systemmenü stehen die Einstellungen der
+`SETUP.MAC` (Bildschirmkarte, Laufwerke, GIDE, Uhr) und der `bios.mac` (Laufwerkstypen, RAM-Floppy, Autostart, Drucker, Startfarbe). Beim Bauen entsteht zusätzlich
 `build/k2526ul4.bin`, der **Urlader-EPROM** für die ZRE K2526 (2708), mit dem der A5120 nach der Diskette von der GIDE-Platte bootet
 (Quelle `src/gide_a5120/urlader/`). Das System schreibt `SYSWRCPA.COM` in die Systemspuren des ersten GIDE-Laufwerks; die Werkzeuge liegen
 in `additions/gide_a5120/`. Der Bau ist bitgleich zu den Originaldateien (`@os.com`, `k2526ul4.bin`).
@@ -187,13 +187,16 @@ Beim Wechsel der Variante werden die aktuellen Konfigurationswerte automatisch a
 Im zweiten Tab können Hardwaredetails und Systemoptionen konfiguriert werden. Der Inhalt dieses Tabs wird dynamisch aus der Datei `config/<systemvariante>/Kconfig.system` geladen und ändert sich mit der gewählten Variante. Je nach Variante stehen folgende Konfigurationskategorien zur Verfügung:
 
 - **Hardwarevariante:** Geräteversion, Prozessortakt, CPU-Typ, Floppy-Karte, Bildschirm-Karte, RAM-Größe
-- **RAM Disk Optionen:** OSS, EM256, MKD256, RAF, NANOS
-- **Diskettenlaufwerke:** Typ und Format für Laufwerk A–D
-- **Systemstart:** Autoexec-Befehl, Kaltstart/Reset-Verhalten
-- **Systemfunktionen:** Uhr, Formaterkennung, Monitor, Umlaute usw.
+- **RAM Disk Optionen:** OSS, EM256, MKD256, RAF (Paritätsprüfung), NANOS (Zahl und Adressen der Karten)
+- **Diskettenlaufwerke:** Typ, Format und Prüflesen für Laufwerk A–D, Größe des Diskettenpuffers
+- **Systemstart:** Autoexec-Befehl, Kaltstart/Reset-Verhalten, Herkunft des Kommandoprozessors beim Warmstart
+- **Systemfunktionen:** Uhr und Datum, Formaterkennung, Monitor, Umlaute usw.
+- **Tastatur:** Typ bei mehrdeutiger Kennung
 - **Serielle Schnittstellen:** Drucker 1/2, Koppelschnittstelle mit Adressen und Parametern
 
 Rechts neben jeder Option steht ihre Erklärung. Änderungen landen sofort in `.config`, in die Assembler-Quellen aber erst mit **Patch .mac** oder **Bauen**.
+
+Für die drei A5120-Varianten prüft die Workbench, was zusammen funktioniert. Optionen, für die in den Quellen etwas fehlt oder die nicht starten, sind sichtbar, aber gesperrt; der Grund steht daneben. Passt eine Kombination nicht (z. B. BIOS-Monitor ohne STOP-Taste) oder ist ein Wert falsch geschrieben (Portadressen wie `5eh`, `0ch`), erscheint sofort eine Meldung, und gebaut wird erst nach der Korrektur.
 
 ### Tab 3: Build-Optionen
 
@@ -352,6 +355,7 @@ Die extrahierten Dateien werden im Ordner `Disketten/<ImageName>/` abgelegt. Um 
    | `bool` | Ein-/Ausschalter |
    | `hexstring` | Hexadezimalwert (z.B. I/O-Adresse) |
    | `string` | Freitext (z.B. Autoexec-Kommando) |
+   | `LABEL=+2000` | `bool`, der einen Zuschlag auf den Wert einer anderen Option addiert (Prüflesen im Laufwerkstyp) |
 
    Beispiele:
 
@@ -369,6 +373,18 @@ Die extrahierten Dateien werden im Ordner `Disketten/<ImageName>/` abgelegt. Um 
            Datenadresse für Drucker 1. Mögliche Anschlüsse: 0Ch, 0Dh, 14h, 15h …
    ```
 
+   Was nicht funktioniert, lässt sich vor `help` angeben. Die Oberfläche sperrt oder meldet es, der Build bricht ab (`tools/cpa_regeln.py`):
+
+   | Zusatz | Bedeutung |
+   |--------|-----------|
+   | `gesperrt "Grund"` | Option ist nicht wählbar |
+   | `braucht NAME "Grund"` | nur zusammen mit der Option NAME |
+   | `nicht_mit NAME "Grund"` | nicht zusammen mit der Option NAME |
+   | `ohne_braucht NAME "Grund"` | ist die Option aus, muss NAME an sein |
+   | `pruefe port` | Schreibweise eines Textfeldes: `port`, `nanos`, `byte`, `autostart`, `schnittstelle`, `uc1`; `schnittstelle015` und `uc101` für Quellen ohne die Treiber 3 und 6 bis 8 |
+
+   Wer einen Fehler in den Quellen behebt, entfernt die Zeile und prüft mit `./run_tests.sh kombi`.
+
 3. **Build starten:** Workbench öffnen und neue Variante im Tab „Systemvariante" auswählen.
 
 **Tipp:** Starte mit einer Kopie einer lauffähigen Variante (z.B. `bc_a5120`) und passe die Dateien schrittweise an.
@@ -380,7 +396,7 @@ Die extrahierten Dateien werden im Ordner `Disketten/<ImageName>/` abgelegt. Um 
 ./run_tests.sh              # rund eine halbe Minute
 ```
 
-Die Tests bauen jede Variante, starten die Disketten von A5120 und PC 1715 im Emulator [k1520emu](https://github.com/olliy78/k1520emu) (Nachbarordner `../a5120emu` oder `K1520_HOME`) und geben dort CP/A-Befehle ein. Wer an den CP/A-Quellen arbeitet, startet nur diesen Teil mit `./run_tests.sh boot`. Mehr dazu in [tests/README.md](tests/README.md).
+Die Tests bauen jede Variante, starten die Disketten von A5120 und PC 1715 im Emulator [k1520emu](https://github.com/olliy78/k1520emu) (Nachbarordner `../a5120emu` oder `K1520_HOME`) und geben dort CP/A-Befehle ein. Wer an den CP/A-Quellen arbeitet, startet nur diesen Teil mit `./run_tests.sh boot`; `./run_tests.sh kombi` baut und startet die Systemoptionen des `bc_a5120` in allen Paarungen (rund vier Minuten). Mehr dazu in [tests/README.md](tests/README.md).
 
 ### Installer bauen
 
@@ -390,6 +406,7 @@ Die Tests bauen jede Variante, starten die Disketten von A5120 und PC 1715 im Em
 
 - Die Build-Engine (`tools/cpa_builder.py`) erkennt die Hauptquelldatei automatisch anhand der `Kconfig.system`-Einträge oder des Dateisystems (`biop.mac` hat Priorität vor `bios.mac`).
 - Die Ladeadresse für den Linker wird automatisch aus der M80-Assembler-Ausgabe extrahiert.
+- Das BIOS schätzt seine Länge aus den gewählten Optionen. Reicht die Schätzung nicht, vergrößert die Build-Engine `biosln` in der Kopie unter `build/` und übersetzt noch einmal; sonst überschriebe der Code die Interruptvektoren.
 - Die CP/M-Tools können keine Verzeichnisse verarbeiten – alle benötigten Dateien werden vor dem Build ins `build/`-Arbeitsverzeichnis kopiert.
 
 ## Lizenz

@@ -67,7 +67,7 @@ def test_scp_mit_echtem_greaseweazle(gebaut, variante):
 
 #: Variante → Maschine und Diskettenformat des Emulators
 MASCHINEN = {'bc_a5120': ('a5120', 'cpa780'), 'bc_a5120_920615': ('a5120', 'cpa780'),
-             'pc_1715': ('pc1715', 'cpa800')}
+             'gide_a5120': ('a5120', 'cpa780'), 'pc_1715': ('pc1715', 'cpa800')}
 
 
 @pytest.mark.boot

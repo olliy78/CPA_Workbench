@@ -1,0 +1,396 @@
+# Kconfig für die Konfiguration des CP/A vom 15.06.1992 für BC A5120
+# STOP-Funktion (stpvar) und Fehlermeldungen (errvar) fehlen hier: ohne sie übersetzt M80 die
+# Quellen nicht.  umlaut wertet keine Quelle aus.
+
+mainmenu "CP/A System Konfiguration - Konfiguration des System Kernels @OS.COM"
+
+menu "Hardwarevariante"
+
+config SYSTEM_MEMORY_PROTECTION
+    bool "Speicherschutz"
+    default n
+    braucht SYSTEM_MONITOR "die Schutzroutinen stehen im Monitor"
+    help
+        source=BIOP.MAC mprot=1
+        Schützt CP/A vor Überschreiben durch Programme.
+
+endmenu
+
+menu "RAM-Floppy (Laufwerk M:)"
+
+choice
+    prompt "Karte"
+    default SYSTEM_RAMDISK_NONE
+    help
+        Fehlt die gewählte Karte, startet das System ohne Laufwerk M:.
+    config SYSTEM_RAMDISK_NONE
+        bool "Keine"
+        help
+            source=BIOP.MAC oss=0 em256=0
+    config SYSTEM_RAMDISK_OSS
+        bool "OSS 062-8471, 48 KByte"
+        help
+            source=BIOP.MAC oss=1 em256=0
+            Nach jedem Kaltstart leer.
+    config SYSTEM_RAMDISK_EM256
+        bool "EM256, 256 KByte"
+        help
+            source=BIOP.MAC oss=0 em256=1
+            Der Speicher der 16-Bit-Erweiterung.
+endchoice
+
+endmenu
+
+menu "Diskettenlaufwerke"
+
+choice
+    prompt "Laufwerk A"
+    default SYSTEM_DRIVE_A_11580
+    config SYSTEM_DRIVE_A_10540
+        bool "5¼ Zoll, 40 Spuren, einseitig (K5600.10)"
+        gesperrt "die Systemdiskette hat dieses Format"
+        help
+            source=BIOP.MAC diskA=10540
+    config SYSTEM_DRIVE_A_10580
+        bool "5¼ Zoll, 80 Spuren, einseitig (K5600.20)"
+        gesperrt "die Systemdiskette hat dieses Format"
+        help
+            source=BIOP.MAC diskA=10580
+    config SYSTEM_DRIVE_A_11580
+        bool "5¼ Zoll, 80 Spuren, doppelseitig (K5601)"
+        help
+            source=BIOP.MAC diskA=11580
+    config SYSTEM_DRIVE_A_00877
+        bool "8 Zoll, 77 Spuren, einfache Dichte (MF3200, MF6400)"
+        gesperrt "die Systemdiskette hat dieses Format"
+        help
+            source=BIOP.MAC diskA=00877
+    config SYSTEM_DRIVE_A_0
+        bool "Nicht vorhanden"
+        gesperrt "die Systemdiskette hat dieses Format"
+        help
+            source=BIOP.MAC diskA=0
+endchoice
+
+choice
+    prompt "Laufwerk B"
+    default SYSTEM_DRIVE_B_11580
+    config SYSTEM_DRIVE_B_10540
+        bool "5¼ Zoll, 40 Spuren, einseitig (K5600.10)"
+        help
+            source=BIOP.MAC diskB=10540
+    config SYSTEM_DRIVE_B_10580
+        bool "5¼ Zoll, 80 Spuren, einseitig (K5600.20)"
+        help
+            source=BIOP.MAC diskB=10580
+    config SYSTEM_DRIVE_B_11580
+        bool "5¼ Zoll, 80 Spuren, doppelseitig (K5601)"
+        help
+            source=BIOP.MAC diskB=11580
+    config SYSTEM_DRIVE_B_00877
+        bool "8 Zoll, 77 Spuren, einfache Dichte (MF3200, MF6400)"
+        help
+            source=BIOP.MAC diskB=00877
+    config SYSTEM_DRIVE_B_0
+        bool "Nicht vorhanden"
+        help
+            source=BIOP.MAC diskB=0
+endchoice
+
+choice
+    prompt "Laufwerk C"
+    default SYSTEM_DRIVE_C_0
+    config SYSTEM_DRIVE_C_10540
+        bool "5¼ Zoll, 40 Spuren, einseitig (K5600.10)"
+        help
+            source=BIOP.MAC diskC=10540
+    config SYSTEM_DRIVE_C_10580
+        bool "5¼ Zoll, 80 Spuren, einseitig (K5600.20)"
+        help
+            source=BIOP.MAC diskC=10580
+    config SYSTEM_DRIVE_C_11580
+        bool "5¼ Zoll, 80 Spuren, doppelseitig (K5601)"
+        help
+            source=BIOP.MAC diskC=11580
+    config SYSTEM_DRIVE_C_00877
+        bool "8 Zoll, 77 Spuren, einfache Dichte (MF3200, MF6400)"
+        help
+            source=BIOP.MAC diskC=00877
+    config SYSTEM_DRIVE_C_0
+        bool "Nicht vorhanden"
+        help
+            source=BIOP.MAC diskC=0
+endchoice
+
+choice
+    prompt "Laufwerk D"
+    default SYSTEM_DRIVE_D_0
+    config SYSTEM_DRIVE_D_10540
+        bool "5¼ Zoll, 40 Spuren, einseitig (K5600.10)"
+        help
+            source=BIOP.MAC diskD=10540
+    config SYSTEM_DRIVE_D_10580
+        bool "5¼ Zoll, 80 Spuren, einseitig (K5600.20)"
+        help
+            source=BIOP.MAC diskD=10580
+    config SYSTEM_DRIVE_D_11580
+        bool "5¼ Zoll, 80 Spuren, doppelseitig (K5601)"
+        help
+            source=BIOP.MAC diskD=11580
+    config SYSTEM_DRIVE_D_00877
+        bool "8 Zoll, 77 Spuren, einfache Dichte (MF3200, MF6400)"
+        help
+            source=BIOP.MAC diskD=00877
+    config SYSTEM_DRIVE_D_0
+        bool "Nicht vorhanden"
+        help
+            source=BIOP.MAC diskD=0
+endchoice
+
+choice
+    prompt "Diskettenpuffer"
+    default SYSTEM_DBUFSZ_10
+    config SYSTEM_DBUFSZ_10
+        bool "1 KByte"
+        help
+            source=BIOP.MAC dbufsz=10
+            Empfohlen, meldet Schreibfehler sofort.
+    config SYSTEM_DBUFSZ_11
+        bool "2 KByte"
+        help
+            source=BIOP.MAC dbufsz=11
+            Kostet 1 KByte Programmspeicher, meldet Schreibfehler verspätet.
+    config SYSTEM_DBUFSZ_12
+        bool "4 KByte"
+        help
+            source=BIOP.MAC dbufsz=12
+            Kostet 3 KByte Programmspeicher, meldet Schreibfehler verspätet.
+endchoice
+
+endmenu
+
+menu "Systemstart"
+
+config SYSTEM_AUTOEXEC_STR
+    string "Autostart-Befehl"
+    pruefe autostart
+    help
+        source=BIOP.MAC kltbef=string
+        In Großbuchstaben, z. B. DIR *.COM oder SUBM START.
+
+choice
+    prompt "Autostart ausführen"
+    default SYSTEM_AUTOEXEC_COLD
+    config SYSTEM_AUTOEXEC_COLD
+        bool "nach dem Einschalten"
+        help
+            source=BIOP.MAC cldcmx=0
+    config SYSTEM_AUTOEXEC_RESET
+        bool "nach dem Einschalten und nach Reset"
+        help
+            source=BIOP.MAC cldcmx=1
+endchoice
+
+choice
+    prompt "CCP nach Programmende laden"
+    default SYSTEM_WARMSTART_KOPIE
+    config SYSTEM_WARMSTART_KOPIE
+        bool "aus einer Kopie im Speicher"
+        help
+            source=BIOP.MAC wbootv=0
+            Schnell, belegt 2 KByte.
+    config SYSTEM_WARMSTART_KALT
+        bool "durch Neustart des Systems"
+        gesperrt "das System kann nach einem Programm hängen bleiben"
+        help
+            source=BIOP.MAC wbootv=1
+            2 KByte mehr Programmspeicher.
+    config SYSTEM_WARMSTART_DISK
+        bool "von Diskette (@OS.COM)"
+        help
+            source=BIOP.MAC wbootv=2
+            1,75 KByte mehr Programmspeicher. In Laufwerk A muss dann immer eine Systemdiskette liegen.
+    config SYSTEM_WARMSTART_RAM
+        bool "aus der RAM-Floppy"
+        braucht SYSTEM_RAMDISK_EM256 "nur dafür gibt es den Treiber"
+        help
+            source=BIOP.MAC wbootv=5
+            1,75 KByte mehr Programmspeicher. Nur mit eingebauter Karte wählen, sonst kann das System hängen bleiben.
+endchoice
+
+endmenu
+
+menu "Systemfunktionen"
+
+config SYSTEM_BCD_UHR
+    bool "Uhr"
+    help
+        source=BIOP.MAC uhrvar=1
+        Fragt beim Start nach der Zeit. Belegt die CTC-Kanäle 2 und 3.
+
+config SYSTEM_FORMATERKENNUNG
+    bool "Automatische Formaterkennung"
+    default y
+    help
+        source=BIOP.MAC format=1
+        Erkennt gängige CP/M-Diskettenformate. Aus: nur das Standardformat des Laufwerks.
+
+config SYSTEM_IBMFORMAT
+    bool "IBM-Disketten erkennen"
+    default y
+    help
+        source=BIOP.MAC ibmfrm=1
+        8 Zoll ohne Systemspuren (SIOS-Datendisketten).
+
+config SYSTEM_MONITOR
+    bool "BIOS-Monitor"
+    default n
+    help
+        source=BIOP.MAC monitor=1
+        Speicher und Register jederzeit per Monitor-Taste ansehen.
+
+config SYSTEM_ADM3A
+    bool "Steuerzeichen des ADM-3A"
+    default n
+    help
+        source=BIOP.MAC adm3a=1
+        Für Programme, die auf dieses Terminal eingestellt sind.
+
+endmenu
+
+menu "Tastatur"
+
+choice
+    prompt "Tastatur ohne Kennung"
+    default SYSTEM_TASTATUR_K7672
+    help
+        Alle anderen Tastaturen erkennt das System selbst.
+    config SYSTEM_TASTATUR_K7606
+        bool "K7606"
+        help
+            source=BIOP.MAC kbdotp=0
+    config SYSTEM_TASTATUR_K7604
+        bool "K7604"
+        help
+            source=BIOP.MAC kbdotp=1
+    config SYSTEM_TASTATUR_DEG
+        bool "DEG-Spezialtastatur"
+        help
+            source=BIOP.MAC kbdotp=2
+    config SYSTEM_TASTATUR_K7672
+        bool "K7672.03 (A7150, K8915)"
+        help
+            source=BIOP.MAC kbdotp=4
+endchoice
+
+endmenu
+
+menu "Drucker und Kopplung"
+
+config SYSTEM_SERIAL_IOBTTY
+    string "Drucker 1: Übertragung (iobtty)"
+    pruefe schnittstelle015
+    help
+        source=BIOP.MAC iobtty=hexstring
+        0 = kein Drucker, 00005 = PIO-Drucker, sonst fünf Ziffern, z. B. 01811:
+        Parität (0 keine, 1 ungerade, 2 gerade), Stoppbits (1, 2, 3 = 1,5), Datenbits (5–8),
+        Baud (1 = 9600, 2 = 4800, 3 = 2400, 4 = 1200 … 9 = 75), Protokoll (0 DC1/DC3, 1 DTR).
+
+config SYSTEM_SERIAL_TTYDAT
+    string "Drucker 1: Datenport (ttydat)"
+    pruefe port
+    help
+        source=BIOP.MAC ttydat=hexstring
+        V.24 50h, IFSS 5eh, zweite IFSS 52h, PIO 54h.
+
+config SYSTEM_SERIAL_TTYSTA
+    string "Drucker 1: Statusport (ttysta)"
+    pruefe port
+    help
+        source=BIOP.MAC ttysta=hexstring
+        V.24 51h, IFSS 5fh, zweite IFSS 53h, PIO 56h.
+
+config SYSTEM_SERIAL_TTYCTS
+    string "Drucker 1: Sendetakt, CTC (ttycts)"
+    pruefe port
+    help
+        source=BIOP.MAC ttycts=hexstring
+        V.24 0ch, IFSS 58h, zweite IFSS 0ch.
+
+config SYSTEM_SERIAL_TTYCTR
+    string "Drucker 1: Empfangstakt, CTC (ttyctr)"
+    pruefe port
+    help
+        source=BIOP.MAC ttyctr=hexstring
+        Meist wie der Sendetakt.
+
+config SYSTEM_SERIAL_IOBLPT
+    string "Drucker 2: Übertragung (ioblpt)"
+    pruefe schnittstelle015
+    help
+        source=BIOP.MAC ioblpt=hexstring
+        Wie bei Drucker 1.
+
+config SYSTEM_SERIAL_LPTDAT
+    string "Drucker 2: Datenport (lptdat)"
+    pruefe port
+    help
+        source=BIOP.MAC lptdat=hexstring
+
+config SYSTEM_SERIAL_LPTSTA
+    string "Drucker 2: Statusport (lptsta)"
+    pruefe port
+    help
+        source=BIOP.MAC lptsta=hexstring
+
+config SYSTEM_SERIAL_LPTCTS
+    string "Drucker 2: Sendetakt, CTC (lptcts)"
+    pruefe port
+    help
+        source=BIOP.MAC lptcts=hexstring
+
+config SYSTEM_SERIAL_LPTCTR
+    string "Drucker 2: Empfangstakt, CTC (lptctr)"
+    pruefe port
+    help
+        source=BIOP.MAC lptctr=hexstring
+
+config SYSTEM_SERIAL_IOBUC1
+    string "Kopplung: Übertragung (iobuc1)"
+    pruefe uc101
+    help
+        source=BIOP.MAC iobuc1=hexstring
+        0 = keine, sonst wie bei Drucker 1 (ohne PIO).
+
+config SYSTEM_SERIAL_UC1DAT
+    string "Kopplung: Datenport (uc1dat)"
+    pruefe port
+    help
+        source=BIOP.MAC uc1dat=hexstring
+
+config SYSTEM_SERIAL_UC1STA
+    string "Kopplung: Statusport (uc1sta)"
+    pruefe port
+    help
+        source=BIOP.MAC uc1sta=hexstring
+
+config SYSTEM_SERIAL_UC1CTS
+    string "Kopplung: Sendetakt, CTC (uc1cts)"
+    pruefe port
+    help
+        source=BIOP.MAC uc1cts=hexstring
+
+config SYSTEM_SERIAL_UC1CTR
+    string "Kopplung: Empfangstakt, CTC (uc1ctr)"
+    pruefe port
+    help
+        source=BIOP.MAC uc1ctr=hexstring
+
+config SYSTEM_SERIAL_UC1BFL
+    string "Kopplung: Empfangspuffer (uc1bfl)"
+    pruefe byte
+    help
+        source=BIOP.MAC uc1bfl=hexstring
+        0 bis 255 Zeichen, bei 9600 Baud mindestens 20.
+
+endmenu

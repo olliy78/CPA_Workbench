@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Olaf Krieger
+# SPDX-License-Identifier: MIT
+"""
+Prüft eine Systemkonfiguration, bevor sie in die Quellen geschrieben und gebaut wird.
+
+Nicht jede Einstellung, die CP/A vorsieht, funktioniert mit den vorliegenden Quellen: bei
+manchen bricht M80 ab, bei anderen entsteht ohne Fehlermeldung ein System, das nicht startet.
+Was geht, steht als Zusatz zu Kconfig in der Kconfig.system der Variante, je Option vor 'help':
+
+    gesperrt "Grund"            Option geht nicht; die Oberfläche bietet sie nicht an
+    braucht NAME "Grund"        nur zusammen mit NAME
+    ohne_braucht NAME "Grund"   ist die Option aus, muss NAME an sein
+    nicht_mit NAME "Grund"      nicht zusammen mit NAME
+    pruefe ART                  Schreibweise eines Textfeldes, ART siehe PRUEFER
+
+Wer einen Fehler in den Quellen behebt, nimmt die zugehörige Zeile dort heraus.
+"""
+
+import re
+
+from cpa_kconfig_parser import KconfigChoice, KconfigConfig, KconfigMenu
+
+PREFIX = 'CONFIG_'
+
+#: PIO-Druckertreiber → Quelldatei.  Alle benutzen dieselben Marken (cdpini, cdpsr1, loutw3 …),
+#: deshalb passt nur eine Datei in ein BIOS.  Typ 7 und 8 sind derselbe Treiber.
+PIO_TREIBER = {'5': 'BIOSCPIO', '6': 'BIOSCP54', '7': 'BIOSCP56', '8': 'BIOSCP56'}
+
+#: Das Feld in bios.mac fasst 126 Zeichen, M80 verwirft aber den Rest überlanger Zeilen
+#: samt schließendem Apostroph (gemessen: 116 geht, 119 nicht).
+AUTOSTART_LAENGE = 116
+
+
+def optionen(kconfig):
+    """Alle config-Einträge, auch die in Menüs und Auswahlen."""
+    for e in getattr(kconfig, 'children', []) or getattr(kconfig, 'configs', []):
+        if isinstance(e, KconfigConfig):
+            yield e
+        elif isinstance(e, (KconfigMenu, KconfigChoice)):
+            yield from optionen(e)
+
+
+# ── Schreibweise der Textfelder ─────────────────────────────────────────────
+
+def _port(wert):
+    if wert in ('', '0'):
+        return ''
+    if re.fullmatch(r'0*[0-9a-fA-F]{1,2}h', wert) and wert[0].isdigit():
+        return ''
+    ziffern = re.fullmatch(r'0*([0-9a-fA-F]{1,2})h?', wert)
+    if not ziffern:
+        return f'„{wert}“ ist keine Portadresse (0h bis 0ffh)'
+    vorschlag = ziffern.group(1)
+    if not vorschlag[0].isdigit():
+        vorschlag = '0' + vorschlag
+    # Ohne h läse M80 die Zahl dezimal: 50 baut, spricht aber Port 32h an.
+    return f'„{wert}“ muss hexadezimal als „{vorschlag}h“ geschrieben werden'
+
+
+def _nanos(wert):
+    if not wert.strip('0'):
+        return 'Adresse fehlt'
+    # Der Treiber setzt die unteren drei Bits selbst (biosrna.mac).
+    return _port(wert) or ('' if wert[-2] in '08' else
+                           f'„{wert}“: die letzte Ziffer muss 0 oder 8 sein')
+
+
+def _byte(wert):
+    m = re.fullmatch(r'(\d+)|(\d[0-9a-fA-F]*)h', wert or '0')
+    zahl = None if not m else int(m.group(1)) if m.group(1) else int(m.group(2), 16)
+    return '' if zahl is not None and zahl <= 255 else f'„{wert}“ ist keine Zahl von 0 bis 255'
+
+
+def _autostart(wert):
+    if len(wert) > AUTOSTART_LAENGE:
+        return f'höchstens {AUTOSTART_LAENGE} Zeichen (es sind {len(wert)})'
+    if not wert.isascii() or not wert.isprintable() or re.search(r'[\'"\\]', wert):
+        return 'keine Umlaute, Anführungszeichen, Apostrophe und Rückstriche'
+    if wert != wert.upper():
+        # Der CCP wandelt nur Getipptes um; den Autostart sucht er so, wie er dasteht.
+        return f'nur Großbuchstaben: „{wert.upper()}“'
+    return ''
+
+
+def treiber(wert):
+    """Treiber-Typ aus PSCBT; '' ohne Gerät (0)."""
+    return '' if not (wert or '').strip('0') else wert[-1]
+
+
+def _schnittstelle(wert, uc1=False, typen='013', pio='5678'):
+    if not wert.strip('0'):
+        # 00000 = kein Gerät, wie 0.  DC1/DC3 ohne Übertragungsformat gibt es nicht.
+        return ''
+    if re.fullmatch(rf'0000[{pio}]', wert):
+        return 'die Koppelschnittstelle kann keinen PIO-Drucker bedienen' if uc1 else ''
+    if re.fullmatch(rf'[0-2][1-3][5-8][1-9][{typen}]', wert):
+        return ''
+    moeglich = typen if uc1 else typen + pio
+    if re.fullmatch(rf'\d{{4}}[^{typen}{pio}]', wert):
+        return (f'„{wert}“: Treiber-Typ {wert[-1]} funktioniert nicht, möglich sind '
+                + ', '.join(moeglich[:-1]) + ' und ' + moeglich[-1])
+    return (f'„{wert}“ ist kein Wert der Form PSCBT, z. B. 01811 oder 11710'
+            + ('' if uc1 else '; PIO-Drucker ' + ' oder '.join(f'0000{p}' for p in pio)) + '; 0 = kein Gerät')
+
+
+PRUEFER = {'port': _port, 'nanos': _nanos, 'byte': _byte, 'autostart': _autostart,
+           'schnittstelle': _schnittstelle, 'uc1': lambda w: _schnittstelle(w, uc1=True),
+           # Die älteren Quellen (bc_a5120_920615) haben nur die Treiber 0, 1 und 5.
+           'schnittstelle015': lambda w: _schnittstelle(w, typen='01', pio='5'),
+           'uc101': lambda w: _schnittstelle(w, uc1=True, typen='01', pio='5')}
+
+
+# ── Zusammenhänge ───────────────────────────────────────────────────────────
+
+def _geraete(opt, wert):
+    """Regeln über mehrere Felder der zeichenweisen Geräte (TTY, LPT, UC1)."""
+    typen = {}
+    for name, cfg in opt.items():
+        if not cfg.pruefe.startswith(('schnittstelle', 'uc1')):
+            continue
+        typ, geraet = treiber(wert(name)), name[-3:]        # SYSTEM_SERIAL_IOBTTY → TTY
+        if not typ:
+            continue
+        typen[geraet] = typ
+        for teil in ('DAT', 'STA') if typ in PIO_TREIBER else ('DAT', 'STA', 'CTS', 'CTR'):
+            port = f'SYSTEM_SERIAL_{geraet}{teil}'
+            if port in opt and not wert(port).strip('0hH'):
+                yield f'{opt[port].label}: Adresse fehlt'
+    pio = {g: t for g, t in typen.items() if t in PIO_TREIBER}
+    if len({PIO_TREIBER[t] for t in pio.values()}) > 1:
+        yield ('PIO-Drucker ' + ' und '.join(f'Typ {t} ({g})' for g, t in pio.items())
+               + ' gehen nicht zusammen: ihre Treiber benutzen dieselben Marken')
+
+
+def _nanos_karten(opt, wert):
+    """Die benutzten Karten brauchen verschiedene Adressen."""
+    if 'SYSTEM_RAMDISK_NANOS' not in opt or wert('SYSTEM_RAMDISK_NANOS') != 'y':
+        return
+    anzahl = next((i for i in range(1, 5) if wert(f'SYSTEM_NANOS_{i}') == 'y'), 1)
+    adressen = [wert(f'SYSTEM_NANOS_ADR{i}').lower().lstrip('0') for i in range(1, anzahl + 1)]
+    if len(set(adressen)) < anzahl:
+        yield f'NANOS: {anzahl} Karten brauchen {anzahl} verschiedene Adressen'
+
+
+def pruefe(kconfig, config):
+    """Was an der Konfiguration nicht geht, als Liste fertiger Sätze (leer = in Ordnung)."""
+    opt = {c.name: c for c in optionen(kconfig)}
+
+    def wert(name):
+        return (config.get(PREFIX + name) or '').strip()
+
+    maengel = []
+    for name, cfg in opt.items():
+        if cfg.config_type == 'string':
+            fehler = PRUEFER[cfg.pruefe](wert(name)) if cfg.pruefe else ''
+            if fehler:
+                maengel.append(f'{cfg.label}: {fehler}')
+            continue
+        an = wert(name) == 'y'
+        if an and cfg.gesperrt:
+            maengel.append(f'„{cfg.label}“ geht nicht: {cfg.gesperrt}')
+        for bedingung, gilt, wort in ((cfg.braucht, an, ''), (cfg.ohne_braucht, not an, 'Ohne ')):
+            if bedingung and gilt and wert(bedingung[0]) != 'y':
+                maengel.append(f'{wort}„{cfg.label}“ braucht „{opt[bedingung[0]].label}“: '
+                               f'{bedingung[1]}')
+        if an and cfg.nicht_mit and wert(cfg.nicht_mit[0]) == 'y':
+            maengel.append(f'„{cfg.label}“ geht nicht mit „{opt[cfg.nicht_mit[0]].label}“: '
+                           f'{cfg.nicht_mit[1]}')
+    maengel += _geraete(opt, wert)
+    maengel += _nanos_karten(opt, wert)
+    return maengel

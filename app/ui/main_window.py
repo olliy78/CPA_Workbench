@@ -227,17 +227,27 @@ class MainWindow(QMainWindow):
                     ZIELE['CONFIG_BUILD_TARGET_OS'])
 
     def _anzeige_pruefen(self):
-        """Statuszeile nachführen und vor einem unpassenden Diskettentyp warnen."""
+        """Statuszeile nachführen, vor Unzulässigem und unpassendem Diskettentyp warnen."""
         ziel, text = self.build_ziel()
         self.st_variante.setText(self.variante)
         self.st_ziel.setText(text)
         self.info_bar.verbergen()
+        if self._maengel_zeigen():
+            return
         if ziel != 'os' and self.variante:
             try:
                 self.builder._get_disk_format(
                     {**self.build_view.werte(), f'CONFIG_VARIANT_{self.variante}': 'y'})
             except RuntimeError as fehler:
                 self.info_bar.zeige(str(fehler), 'warnung')
+
+    def _maengel_zeigen(self):
+        """Zeigen, was an der Systemkonfiguration nicht geht; True, wenn es etwas gibt."""
+        maengel = self.builder.pruefe_system(self.config)
+        if maengel:
+            self.info_bar.zeige('So lässt sich das System nicht bauen:\n'
+                                + '\n'.join(f'• {m}' for m in maengel), 'fehler')
+        return bool(maengel)
 
     # ── Bauen ───────────────────────────────────────────────────────────────
 
@@ -246,6 +256,8 @@ class MainWindow(QMainWindow):
         self._speichern()
         if not self.variante:
             self.info_bar.zeige('Keine Systemvariante gewählt.', 'fehler')
+            return False
+        if self._maengel_zeigen():
             return False
         if os.path.isfile(os.path.join(self.projekt, 'config', self.variante, 'Kconfig.system')):
             try:

@@ -110,6 +110,9 @@ def test_jede_auswahl_ueberlebt_schreiben_und_lesen(projekt, patch, variante):
         for i, e in enumerate(einzelne):
             if e.config_type == 'bool':
                 soll[f'CONFIG_{e.name}'] = 'y' if (i + runde) % 2 else None
+        for lw in 'ABCD':                       # ohne Laufwerk gibt es nichts zu prüflesen
+            if soll.get(f'CONFIG_SYSTEM_DRIVE_{lw}_0') == 'y' and f'CONFIG_SYSTEM_VERIFY_{lw}' in soll:
+                soll[f'CONFIG_SYSTEM_VERIFY_{lw}'] = None
         CPABuilder.save_config(soll, datei)
         patch('patch', variante)
         CPABuilder.save_config({f'CONFIG_VARIANT_{variante}': 'y'}, datei)
@@ -118,6 +121,14 @@ def test_jede_auswahl_ueberlebt_schreiben_und_lesen(projekt, patch, variante):
         fehler += [(runde, n, w, ist.get(n)) for n, w in soll.items()
                    if n[len('CONFIG_'):] in zugeordnet and ist.get(n) != w]
     assert not fehler
+
+
+@pytest.mark.parametrize('ohne, mit', [('11580', '13580'), ('10540', '12540'), ('00877', '02877'),
+                                       ('0', '0')])
+def test_prueflesen_steckt_im_laufwerkstyp(ohne, mit):
+    assert patch_mac.mit_zuschlag(ohne, 2000, True) == mit
+    assert patch_mac.mit_zuschlag(mit, 2000, True) == mit
+    assert patch_mac.mit_zuschlag(mit, 2000, False) == ohne
 
 
 @pytest.mark.parametrize('variante, name, wert', [

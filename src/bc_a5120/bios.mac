@@ -299,9 +299,9 @@ rna	equ	0 ;=0 ,wenn keine NANOS-RAF-Karte
  IF	rna
 rna_nb	equ	1		;0..4, Zahl der vorhandenen NANOS-RAF-Karten
 rna_d1	equ	0c0h	;Basis-E/A-Adr fuer NANOS-RAF-Karte 1, 8 E/A-Adr. ben.
-;rna_d2	equ	xxxh	;Basis-E/A-Adr fuer NANOS-RAF-Karte 2, 8 E/A-Adr. ben.
-;rna_d3	equ	xxxh	;Basis-E/A-Adr fuer NANOS-RAF-Karte 3, 8 E/A-Adr. ben.
-;rna_d4	equ	xxxh	;Basis-E/A-Adr fuer NANOS-RAF-Karte 4, 8 E/A-Adr. ben.
+rna_d2	equ	0c8h	;Basis-E/A-Adr fuer NANOS-RAF-Karte 2, 8 E/A-Adr. ben.
+rna_d3	equ	0d0h	;Basis-E/A-Adr fuer NANOS-RAF-Karte 3, 8 E/A-Adr. ben.
+rna_d4	equ	0d8h	;Basis-E/A-Adr fuer NANOS-RAF-Karte 4, 8 E/A-Adr. ben.
 rna_w	equ	0f700h	;Window-Bereich (256 Bytes auf 256er Grenze)
 
 biosln	aset	biosln+0c0h

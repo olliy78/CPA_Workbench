@@ -44,11 +44,24 @@ def _hilfe_label(text):
 class _Wahl:
     """Eine choice-Gruppe: genau eine Option ist 'y'."""
 
-    def __init__(self, feld, hilfe, configs):
+    def __init__(self, feld, hilfe, configs, allgemein=''):
         self.feld, self.hilfe, self.configs = feld, hilfe, configs
+        self.allgemein = allgemein
+        # Gesperrtes bleibt sichtbar, mit Grund: sonst sucht man es vergeblich.
+        gruende = {}
+        for i, c in enumerate(configs):
+            if c.gesperrt:
+                feld.model().item(i).setEnabled(False)
+                feld.setItemData(i, c.gesperrt, Qt.ToolTipRole)
+                gruende.setdefault(c.gesperrt, []).append(c.label or c.name)
+        # Ein Grund für alles bis auf eine Option: nicht jede einzeln aufzählen.
+        self.sperren = '\n'.join(
+            f'Nur diese Auswahl möglich: {grund}.' if len(namen) == len(configs) - 1 > 1 else
+            f'Nicht wählbar: {", ".join(namen)} – {grund}.' for grund, namen in gruende.items())
 
     def hilfe_zeigen(self):
-        self.hilfe.setText(hilfe_ohne_quellen(self.configs[self.feld.currentIndex()].help_text))
+        text = hilfe_ohne_quellen(self.configs[self.feld.currentIndex()].help_text)
+        self.hilfe.setText('\n'.join(filter(None, (text, self.allgemein, self.sperren))))
 
 
 class KconfigView(QScrollArea):
@@ -122,7 +135,8 @@ class KconfigView(QScrollArea):
             return
         zeile = raster.rowCount()
         allgemein = hilfe_ohne_quellen(wahl.help_text)
-        if allgemein:
+        kurz = '\n' not in allgemein         # Einzeiler rechts daneben, längere Texte darüber
+        if not kurz:
             raster.addWidget(_hilfe_label(allgemein), zeile, 0, 1, 3)
             zeile += 1
         feld = Auswahl()
@@ -133,7 +147,7 @@ class KconfigView(QScrollArea):
         bezeichnung = QLabel((wahl.prompt or 'Auswahl') + ':')
         bezeichnung.setBuddy(feld)
         bezeichnung.setWordWrap(True)
-        gruppe = _Wahl(feld, _hilfe_label(''), configs)
+        gruppe = _Wahl(feld, _hilfe_label(''), configs, allgemein if kurz else '')
         gruppe.hilfe_zeigen()
         feld.currentIndexChanged.connect(gruppe.hilfe_zeigen)
         feld.activated.connect(self.geaendert)          # nur der Anwender, nicht setze()
@@ -163,6 +177,12 @@ class KconfigView(QScrollArea):
             raster.addWidget(feld, zeile, 0, 1, 2, Qt.AlignTop)
             self.schalter[cfg.name] = feld
         hilfe = hilfe_ohne_quellen(cfg.help_text)
+        if cfg.gesperrt:
+            # Steht er in den Quellen auf an, muss er sich noch ausschalten lassen.
+            feld.setEnabled(False)
+            feld.toggled.connect(lambda an, f=feld: f.setEnabled(an))
+            feld.setToolTip(cfg.gesperrt)
+            hilfe = f'Nicht wählbar: {cfg.gesperrt}.\n{hilfe}'
         if hilfe:
             raster.addWidget(_hilfe_label(hilfe), zeile, 2)
 

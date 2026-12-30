@@ -28,6 +28,8 @@ Unterstützte Parametertypen:
   - bool: EQU-Werte (0/1, mit Invertierung bei 'is not set')
   - string: DB-Strings (z.B. db 'text',0)
   - hexstring: EQU-Hex-Werte (z.B. 0E800h)
+  - Zuschlag:  LABEL=+2000 addiert 2000 auf den Wert, den eine andere Option setzt
+               (Prüflesen im Laufwerkstyp: 11580 -> 13580); 0 bleibt 0
 
 Die .mac-Dateien werden mit CRLF-Zeilenenden geschrieben, da der M80-Assembler
 dies erwartet.
@@ -45,6 +47,9 @@ Beispiel:
 import sys
 import os
 import re
+
+#: Bildet jedes Byte auf sich selbst ab: manche Quellen haben Umlaute in Latin-1.
+MAC_ZEICHEN = "latin-1"
 
 # ============================================================================
 # Kconfig.system-Parser - Mapping zwischen Config-Optionen und .mac-Dateien
@@ -117,6 +122,25 @@ def parse_kconfig_system(path):
         i += 1
     return results
 
+def zuschlag_drin(wert, zuschlag):
+    """Steckt der Zuschlag (z. B. 2000) in seiner Dezimalstelle des Wertes?"""
+    stelle = 10 ** (len(str(zuschlag)) - 1)
+    return wert.isdigit() and bool((int(wert) // stelle % 10) & (zuschlag // stelle))
+
+
+def mit_zuschlag(wert, zuschlag, an):
+    """Zuschlag hinein- oder herausrechnen; Stellenzahl bleibt (00877 -> 02877)."""
+    if not wert.isdigit() or int(wert) == 0 or zuschlag_drin(wert, zuschlag) == an:
+        return wert
+    return str(int(wert) + (zuschlag if an else -zuschlag)).zfill(len(wert))
+
+
+def zuschlaege(param_mappings):
+    """Label -> (Optionsname, Zuschlag)."""
+    return {k: (e['config_name'], int(v[1:])) for e in param_mappings
+            for k, v in e['key_values'].items() if v.startswith('+')}
+
+
 # ============================================================================
 # Extract-Modus - Werte aus .mac-Dateien in .config schreiben
 # ============================================================================
@@ -138,7 +162,7 @@ def extract_mac_config(mac_path, config_path, param_mappings, loglevel="info"):
     if not os.path.exists(mac_path):
         print(f"[ERROR] *.mac Datei nicht gefunden: {mac_path}")
         sys.exit(1)
-    with open(mac_path, encoding="utf-8") as f:
+    with open(mac_path, encoding=MAC_ZEICHEN) as f:
         mac_lines = f.readlines()
 
         if loglevel == "debug":
@@ -154,6 +178,7 @@ def extract_mac_config(mac_path, config_path, param_mappings, loglevel="info"):
 
     # Neue Konfigurationswerte für jeden Parameter extrahieren
     new_config = {}
+    zusatz = zuschlaege(param_mappings)
     for entry in param_mappings:
         if loglevel == "debug":
             print(f"[DEBUG] Extrahiere Element: {entry['config_name']} aus {mac_path}")
@@ -210,6 +235,11 @@ def extract_mac_config(mac_path, config_path, param_mappings, loglevel="info"):
                     if m:
                         istwert = m.group(1)
                         break
+                if istwert and sollwert.startswith('+'):
+                    if zuschlag_drin(istwert, int(sollwert[1:])):
+                        continue
+                elif istwert and key in zusatz:
+                    istwert = mit_zuschlag(istwert, zusatz[key][1], False)
                 if istwert != sollwert:
                     aktiv_bedingung = False
             if aktiv_bedingung:
@@ -269,7 +299,7 @@ def patch_mac_file(mac_path, config_path, param_mappings, loglevel="info"):
     if not os.path.exists(mac_path):
         print(f"[ERROR] *.mac Datei nicht gefunden: {mac_path}")
         sys.exit(1)
-    with open(mac_path, encoding="utf-8") as f:
+    with open(mac_path, encoding=MAC_ZEICHEN) as f:
         mac_lines = f.readlines()
 
     original_lines = list(mac_lines)  # Kopie für Debug-Diff
@@ -313,6 +343,8 @@ def patch_mac_file(mac_path, config_path, param_mappings, loglevel="info"):
     for entry in param_mappings:
         config_name = entry["config_name"]
         key_values = entry["key_values"]
+        if any(v.startswith('+') for v in key_values.values()):
+            continue                        # Schritt 3
         is_string = any(v == "string" for v in key_values.values())
         is_hexstring = any(v == "hexstring" for v in key_values.values())
         if config_name in config_not_set:
@@ -340,6 +372,8 @@ def patch_mac_file(mac_path, config_path, param_mappings, loglevel="info"):
     for entry in param_mappings:
         config_name = entry["config_name"]
         key_values = entry["key_values"]
+        if any(v.startswith('+') for v in key_values.values()):
+            continue                        # Schritt 3
         is_string = any(v == "string" for v in key_values.values())
         is_hexstring = any(v == "hexstring" for v in key_values.values())
         config_val = None
@@ -375,6 +409,17 @@ def patch_mac_file(mac_path, config_path, param_mappings, loglevel="info"):
                     if patched and mac_lines[idx] != patched:
                         mac_lines[idx] = patched
 
+    # Schritt 3: Zuschläge auf die eben gesetzten Werte
+    for key, (config_name, zuschlag) in zuschlaege(param_mappings).items():
+        if config_name not in config_set and config_name not in config_not_set:
+            continue
+        for idx, line in enumerate(mac_lines):
+            m = re.match(rf'^{key}\s+equ\s+(\d+)', line)
+            if m:
+                neu = mit_zuschlag(m.group(1), zuschlag, config_name in config_set)
+                if neu != m.group(1):
+                    mac_lines[idx] = patch_key_in_line(line, key, neu)
+
     # Debug-Ausgabe: Geänderte Zeilen anzeigen (Vorher/Nachher-Vergleich)
     if loglevel == "debug":
         for idx, (before, after) in enumerate(zip(original_lines, mac_lines)):
@@ -383,8 +428,11 @@ def patch_mac_file(mac_path, config_path, param_mappings, loglevel="info"):
                 print(f"[DEBUG] Zeile {idx+1} nach Patch: {after.rstrip()}")
 
     # Datei mit CRLF-Zeilenenden schreiben (\r\n für M80-Assembler-Kompatibilität)
-    with open(mac_path, "w", encoding="utf-8", newline="") as f:
-        f.write("".join(line.rstrip("\r\n") + "\r\n" for line in mac_lines))
+    # Unberührte Zeilen (auch Leerzeichen am Rand und das ^Z am Dateiende) bleiben, wie sie sind.
+    mac_lines = [vorher if vorher.strip() == neu.strip() else neu
+                 for vorher, neu in zip(original_lines, mac_lines)]
+    with open(mac_path, "w", encoding=MAC_ZEICHEN, newline="") as f:
+        f.write("".join(mac_lines).replace("\n", "\r\n"))
     print(f"[INFO] *.mac Datei gepatcht (patch, CRLF enforced)")
 
 # ============================================================================

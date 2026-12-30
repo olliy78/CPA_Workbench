@@ -1,285 +1,316 @@
 # Kconfig für die Konfiguration des CP/A Betriebssystemkernels für BC A5120
 
-mainmenu "CP/A System Konfiguration - Konfiguration des System Kernels @OS.COM [? für Hilfe]"
-config HINT_INFO
-    bool "=== Hinweise zur Konfiguration [? für Hilfe] ==="
-    help
-        CP/A Einstellungen können vor Allem in der bios.mac aber auch in
-        anderen Dateien vorgenommen werden. Hier können nur die wichtigsten
-        Dinge eingestellt werden. Nach dem Speichern und Beenden werden die
-        Änderungen in die bios.mac übernommen. Nachdem die gewünschte
-        Änderungen vorgenommen wurden, das Menü mit [Q] oder [Esc] beenden
-        und unbedingt Speichern.
-    default n
+mainmenu "CP/A System Konfiguration - Konfiguration des System Kernels @OS.COM"
 
 menu "Hardwarevariante"
 choice
-    prompt "Geraeteversion"
+    prompt "Geräteversion"
     default SYSTEM_DEV_OEM
     config SYSTEM_DEV_OEM
-        bool "OEM-Geraet (oem=0)"
+        bool "A5120, A5130, K8924 (oem)"
         help
             source=bios.mac dev=oem
     config SYSTEM_DEV_CPD
-        bool "Hardware-Variante CP/D (cpd=1)"
+        bool "CP/D (cpd)"
+        gesperrt "Quellen unvollständig"
         help
             source=bios.mac dev=cpd
     config SYSTEM_DEV_K8915
-        bool "Hardware-Variante K8915 (k8915=2)"
+        bool "K8915 (k8915)"
+        gesperrt "Quellen unvollständig"
         help
             source=bios.mac dev=k8915
 endchoice
 
 choice
-    prompt "Prozessor-Takt (MHz)"
+    prompt "Prozessortakt"
     default SYSTEM_CPUCLK_25
     config SYSTEM_CPUCLK_25
-        bool "2,5 MHz (cpuclk=25)"
+        bool "2,5 MHz"
         help
             source=bios.mac cpuclk=25
+            Serienstand.
     config SYSTEM_CPUCLK_40
-        bool "4,0 MHz (cpuclk=40)"
+        bool "4 MHz"
         help
             source=bios.mac cpuclk=40
+            Nur für umgebaute Rechner, sonst geht die Uhr falsch.
 endchoice
 
 choice
-    prompt "CPU-Typ"
+    prompt "CPU-Karte"
     default SYSTEM_CPU_K2526
     config SYSTEM_CPU_K2521
-        bool "K2521 (1)"
+        bool "K2521"
+        gesperrt "Quellen unvollständig"
         help
-            ein U880 z.B. PRG, K8911 - K8915
             source=bios.mac cpu=k2521
+            Ein U880.
     config SYSTEM_CPU_K2526
-        bool "K2526 (6)"
+        bool "K2526"
         help
-            zwei U880 typisch A5120, K8924
             source=bios.mac cpu=k2526
+            Zwei U880, im A5120 üblich.
     config SYSTEM_CPU_C1715
-        bool "C1715 (7)"
+        bool "PC 1715"
+        gesperrt "dafür gibt es die Variante pc_1715"
         help
-            ein U880 PC1715
             source=bios.mac cpu=c1715
+            Ein U880.
 endchoice
 
 choice
     prompt "Floppy-Karte"
     default SYSTEM_FDC_K5122
     config SYSTEM_FDC_K5120
-        bool "K5120 (0)"
+        bool "K5120"
         help
-            Floppycontroller für K5600.10 und K5601
             source=bios.mac fdc=k5120
+            Für 5¼-Zoll-Laufwerke (K5600.10, K5601).
     config SYSTEM_FDC_K5122
-        bool "K5122 (1)"
+        bool "K5122"
         help
-            Floppycontroller für MF6400, K5600.10, K5601
-            typisch A5120, K8924
             source=bios.mac fdc=k5122
+            Für 5¼ und 8 Zoll, im A5120 üblich.
     config SYSTEM_FDC_K5126
-        bool "K5126 (6)"
+        bool "K5126"
+        gesperrt "Treiber fehlt"
         help
             source=bios.mac fdc=k5126
     config SYSTEM_FDC_F1715
-        bool "PC1715 (7)"
+        bool "PC 1715"
+        gesperrt "dafür gibt es die Variante pc_1715"
         help
             source=bios.mac fdc=f1715
     config SYSTEM_FDC_FDC3
-        bool "FDC3 (11)"
+        bool "FDC3"
+        gesperrt "Treiber fehlt"
         help
             source=bios.mac fdc=fdc3
 endchoice
 
 choice
-    prompt "Bildschirm-Karte"
+    prompt "Bildschirmkarte"
     default SYSTEM_CRT_K7024
     config SYSTEM_CRT_K7024
-        bool "K7024 (0) Bildschirm-Karte mit Kursor durch Bit 7"
+        bool "K7024"
         help
-            Typisch A5120, K8924, PRG, K8911 - K8915
-            Für Bildschirm K7222
             source=bios.mac crt=k7024
+            Üblich. Bit 7 zeigt den Kursor.
     config SYSTEM_CRT_DSY5
-        bool "DSY5 (1) Bildschirm-Karte mit Invers durch Bit 7 (z.B. VDE Buch)"
+        bool "DSY5 oder geänderte K7024"
         help
             source=bios.mac crt=dsy5
+            Bit 7 stellt invers dar.
     config SYSTEM_CRT_B1715
-        bool "PC 1715 (7)"
+        bool "PC 1715"
+        gesperrt "dafür gibt es die Variante pc_1715"
         help
             source=bios.mac crt=b1715
 endchoice
 
 choice
-    prompt "RAM-Größe (kBytes)"
+    prompt "Hauptspeicher"
     default SYSTEM_RAM_64
     config SYSTEM_RAM_64
-        bool "64 kBytes"
+        bool "64 KByte"
         help
-            K3526 oder 
-            Typisch A5120, K8924, PRG, K8911 - K8915
             source=bios.mac ramkb=64
     config SYSTEM_RAM_32
-        bool "32 kBytes"
+        bool "32 KByte"
+        gesperrt "startet nicht"
         help
             source=bios.mac ramkb=32
 endchoice
 
 config SYSTEM_MEMORY_PROTECTION
-    bool "Speicherschutz aktivieren"
+    bool "Speicherschutz"
+    default n
     help
         source=bios.mac mprot=1
-        Aktiviert den BIOS-Speicherschutz. Bei aktivem Schutz werden
-        Routinen eingebunden, die versehentliche oder unerwünschte
-        Speicherzugriffe verhindern können. Siehe cpa_doc.txt für Details.
-    default n
+        Schützt CP/A vor Überschreiben durch Programme.
 
 config SYSTEM_STOP_FUNCTION
-    bool "STOP-Funktion aktivieren"
+    bool "STOP-Taste"
+    default n
     help
         source=bios.mac stpvar=1
-        Aktiviert die STOP-Funktion im BIOS. Damit können spezielle
-        Tastenkombinationen genutzt werden, um Programme oder Drucker
-        gezielt zu stoppen. Siehe cpa_doc.txt für Details.
-    default n
+        Hält das System jederzeit an. Danach ist z. B. eine Hardcopy möglich.
 
 endmenu
 
-
-# Menü für RAM Disk Optionen
-
-menu "RAM Disk (RAM-Floppy) Optionen"
-config HINT_BUILD
-    bool "=== Hinweise zum Build-Ziel [? für Hilfe] ==="
-    help
-        Hier können Sie konfigurieren, ob beim Systemstart eine RAM-Floppy (RAM Disk 'M:') eingerichtet werden soll.
-        Es stehen verschiedene Hardware-Erweiterungen zur Verfügung, die als RAM-Floppy genutzt werden können.
-        Die Auswahl wirkt sich auf die Generierung der bios.mac aus.
-
-        Technische Hinweise (aus bios.mac):
-        - OSS 48k: Falls eine 48k Speichererweiterung (OSS 062-8471) vorhanden ist, wird beim Kaltstart 
-          eine RAM-Floppy "M:" für diesen Bereich angelegt. Bei "oss=0" erfolgt kein Test auf eine evtl. 
-          vorhandene OSS-Karte.
-        - EM256: Wenn eine 16-Bit-Erweiterungskarte mit 256k-Speicher EM256 installiert ist, kann dieser 
-          Speicher als RAM-Floppy 'M:' genutzt werden. Bei "em256" ungleich Null wird das Vorhandensein 
-          einer Erweiterungskarte getestet. Bei vorhandener EM256 wird beim Kaltstart die RAM-Floppy 
-          eingerichtet.
-        - MKD256: Die RAM-Floppy mkd256 kann als Laufwerk 'M:' angesprochen werden. Bei "mkd256" ungleich 
-          Null wird das Vorhandensein einer entsprechenden Karte getestet. Ist diese vorhanden, wird 
-          sie beim Kaltstart initialisiert.
-        - RAF: Wenn mindestens eine RAF-Karte des ZWG der AdW vorhanden ist (beliebig bestückt, max. 
-          2M Byte pro Karte, max. 4 Karten), so kann bzw. können diese als RAM-Floppy 'M:' benutzt 
-          werden (über "SWAP A: M:" bei Bedarf auch als LW A:). Bei "raf" ungleich Null wird das 
-          Vorhandensein von RAF-Karten getestet. Bei vorhandener(n) Karte(n) wird beim erstmaligen 
-          Kaltstart nach dem Einschalten des Stromes die RAM-Floppy eingerichtet, bei RESET bleibt 
-          ihr Inhalt erhalten.
-        - NANOS-RAF: Wenn mindestens eine NANOS-256k-DRAM-Karte vorhanden ist (beliebig bestückt, max. 
-          256k Byte pro Karte, max. 4 Karten), so kann bzw. können diese als RAM-Floppy 'M:' benutzt 
-          werden (über "SWAP A: M:" bei Bedarf auch als LW A:). Bei "rna" ungleich Null wird das 
-          Vorhandensein von NANOS-RAF-Karten getestet. Bei vorhandener(n) Karte(n) wird beim erstmaligen 
-          Kaltstart nach dem Einschalten des Stromes die RAM-Floppy eingerichtet, bei RESET bleibt 
-          ihr Inhalt erhalten.
-
-        Allgemeiner Hinweis: Die RAM-Floppy ist ein schneller, flüchtiger Massenspeicher und wird beim Kaltstart initialisiert. Daten gehen beim Ausschalten verloren!
-    default n
+menu "RAM-Floppy (Laufwerk M:)"
 
 choice
-    prompt "RAM Disk Typ (RAM-Floppy)"
+    prompt "Karte"
     default SYSTEM_RAMDISK_NONE
     help
-        Wählen Sie die gewünschte RAM-Floppy-Option:
-        - Keine: Es wird keine RAM-Floppy eingerichtet.
-        - OSS 48k: RAM-Floppy mit OSS 062-8471 Speichererweiterung (48k)
-        - EM256: RAM-Floppy mit 16-Bit-Erweiterungskarte EM256 (256k)
-        - MKD256: RAM-Floppy mit MKD256-Karte
-        - RAF: RAM-Floppy mit RAF-Karte (max. 4 Karten, je 2MB)
-        - NANOS-RAF: RAM-Floppy mit NANOS-256k-DRAM-Karte (max. 4 Karten)
+        Fehlt die gewählte Karte, startet das System ohne Laufwerk M:.
     config SYSTEM_RAMDISK_NONE
-        bool "Keine RAM-Floppy (oss=0, em256=0, mkd256=0, raf=0, rna=0)"
+        bool "Keine"
         help
             source=bios.mac oss=0 em256=0 mkd256=0 raf=0 rna=0
-            Es wird keine RAM-Floppy eingerichtet.
     config SYSTEM_RAMDISK_OSS
-        bool "OSS 48k Speichererweiterung (oss=1)"
+        bool "OSS 062-8471, 48 KByte"
         help
             source=bios.mac oss=1 em256=0 mkd256=0 raf=0 rna=0
-            Nutzt eine OSS 062-8471 Speichererweiterung (48k) als RAM-Floppy 'M:'.
+            Nach jedem Kaltstart leer.
     config SYSTEM_RAMDISK_EM256
-        bool "EM256 16-Bit-Erweiterung (em256=1)"
+        bool "EM256, 256 KByte"
         help
             source=bios.mac oss=0 em256=1 mkd256=0 raf=0 rna=0
-            Nutzt eine 16-Bit-Erweiterungskarte EM256 (256k) als RAM-Floppy 'M:'.
+            Der Speicher der 16-Bit-Erweiterung.
     config SYSTEM_RAMDISK_MKD256
-        bool "MKD256 RAM-Floppy (mkd256=1)"
+        bool "MKD256"
         help
             source=bios.mac oss=0 em256=0 mkd256=1 raf=0 rna=0
-            Nutzt eine MKD256-Karte als RAM-Floppy 'M:'.
     config SYSTEM_RAMDISK_RAF
-        bool "RAF-Karte (raf=1)"
+        bool "RAF (ZWG der AdW), bis 4 Karten zu 2 MByte"
         help
             source=bios.mac oss=0 em256=0 mkd256=0 raf=1 rna=0
-            Nutzt mindestens eine RAF-Karte (max. 4, je 2MB) als RAM-Floppy 'M:'.
+            Inhalt übersteht einen Reset.
     config SYSTEM_RAMDISK_NANOS
-        bool "NANOS-256k-DRAM-Karte (rna=1)"
+        bool "NANOS, bis 4 Karten zu 256 KByte"
         help
             source=bios.mac oss=0 em256=0 mkd256=0 raf=0 rna=1
-            Nutzt mindestens eine NANOS-256k-DRAM-Karte (max. 4) als RAM-Floppy 'M:'.
+            Inhalt übersteht einen Reset. Ungetestet.
 endchoice
 
-endmenu
+choice
+    prompt "RAF: Parität"
+    default SYSTEM_RAFPAR_1
+    help
+        Nur für die RAF-Karte.
+    config SYSTEM_RAFPAR_0
+        bool "Ohne"
+        help
+            source=bios.mac rafpar=0
+            Schnellster Zugriff.
+    config SYSTEM_RAFPAR_1
+        bool "Mit"
+        help
+            source=bios.mac rafpar=1
+            Erkennt Speicherfehler, Zugriffe dauern doppelt so lange.
+    config SYSTEM_RAFPAR_2
+        bool "Mit, schnelles Einrichten"
+        help
+            source=bios.mac rafpar=2
+            Wie „Mit“, das erste Einrichten löscht aber den Inhalt.
+endchoice
 
+choice
+    prompt "NANOS: Anzahl der Karten"
+    default SYSTEM_NANOS_1
+    help
+        Nur für NANOS.
+    config SYSTEM_NANOS_1
+        bool "1 (256 KByte)"
+        help
+            source=bios.mac rna_nb=1
+    config SYSTEM_NANOS_2
+        bool "2 (512 KByte)"
+        help
+            source=bios.mac rna_nb=2
+    config SYSTEM_NANOS_3
+        bool "3 (768 KByte)"
+        help
+            source=bios.mac rna_nb=3
+    config SYSTEM_NANOS_4
+        bool "4 (1024 KByte)"
+        help
+            source=bios.mac rna_nb=4
+endchoice
+
+config SYSTEM_NANOS_ADR1
+    string "NANOS: Adresse Karte 1"
+    pruefe nanos
+    help
+        source=bios.mac rna_d1=hexstring
+        Endet auf 0h oder 8h, z. B. 0c0h.
+
+config SYSTEM_NANOS_ADR2
+    string "NANOS: Adresse Karte 2"
+    pruefe nanos
+    help
+        source=bios.mac rna_d2=hexstring
+
+config SYSTEM_NANOS_ADR3
+    string "NANOS: Adresse Karte 3"
+    pruefe nanos
+    help
+        source=bios.mac rna_d3=hexstring
+
+config SYSTEM_NANOS_ADR4
+    string "NANOS: Adresse Karte 4"
+    pruefe nanos
+    help
+        source=bios.mac rna_d4=hexstring
+
+endmenu
 
 menu "Diskettenlaufwerke"
 choice
-    prompt "Laufwerk A Typ"
+    prompt "Laufwerk A"
     default SYSTEM_DRIVE_A_11580
     config SYSTEM_DRIVE_A_10540
-        bool "DD, SS, 5', 40 Tracks (K5600.10)"
+        bool "5¼ Zoll, 40 Spuren, einseitig (K5600.10)"
+        gesperrt "die Systemdiskette hat dieses Format"
         help
             source=bios.mac diskA=10540
     config SYSTEM_DRIVE_A_10580
-        bool "DD, SS, 5', 80 Tracks (K5600.20)"
+        bool "5¼ Zoll, 80 Spuren, einseitig (K5600.20)"
+        gesperrt "die Systemdiskette hat dieses Format"
         help
             source=bios.mac diskA=10580
     config SYSTEM_DRIVE_A_11580
-        bool "DD, DS, 5', 80 Tracks (K5601 !!!)"
+        bool "5¼ Zoll, 80 Spuren, doppelseitig (K5601)"
         help
             source=bios.mac diskA=11580
     config SYSTEM_DRIVE_A_00877
-        bool "SD, SS, 8', 77 Tracks (MF3200)"
+        bool "8 Zoll, 77 Spuren, einfache Dichte (MF3200)"
+        gesperrt "die Systemdiskette hat dieses Format"
         help
             source=bios.mac diskA=00877
     config SYSTEM_DRIVE_A_10877
-        bool "DD, SS, 8', 77 Tracks (K5602.10, MF6400)"
+        bool "8 Zoll, 77 Spuren, doppelte Dichte (MF6400)"
+        gesperrt "die Systemdiskette hat dieses Format"
         help
             source=bios.mac diskA=10877
     config SYSTEM_DRIVE_A_0
         bool "Nicht vorhanden"
+        gesperrt "die Systemdiskette hat dieses Format"
         help
             source=bios.mac diskA=0
 endchoice
 
+config SYSTEM_VERIFY_A
+    bool "Laufwerk A prüflesen"
+    default n
+    help
+        source=bios.mac diskA=+2000
+        Liest jeden geschriebenen Sektor zurück: sicherer, aber langsamer.
+
 choice
-    prompt "Laufwerk B Typ"
+    prompt "Laufwerk B"
     default SYSTEM_DRIVE_B_11580
     config SYSTEM_DRIVE_B_10540
-        bool "DD, SS, 5', 40 Tracks (K5600.10)"
+        bool "5¼ Zoll, 40 Spuren, einseitig (K5600.10)"
         help
             source=bios.mac diskB=10540
     config SYSTEM_DRIVE_B_10580
-        bool "DD, SS, 5', 80 Tracks (K5600.20)"
+        bool "5¼ Zoll, 80 Spuren, einseitig (K5600.20)"
         help
             source=bios.mac diskB=10580
     config SYSTEM_DRIVE_B_11580
-        bool "DD, DS, 5', 80 Tracks (K5601 !!!)"
+        bool "5¼ Zoll, 80 Spuren, doppelseitig (K5601)"
         help
             source=bios.mac diskB=11580
     config SYSTEM_DRIVE_B_00877
-        bool "SD, SS, 8', 77 Tracks (MF3200)"
+        bool "8 Zoll, 77 Spuren, einfache Dichte (MF3200)"
         help
             source=bios.mac diskB=00877
     config SYSTEM_DRIVE_B_10877
-        bool "DD, SS, 8', 77 Tracks (K5602.10, MF6400)"
+        bool "8 Zoll, 77 Spuren, doppelte Dichte (MF6400)"
         help
             source=bios.mac diskB=10877
     config SYSTEM_DRIVE_B_0
@@ -288,27 +319,33 @@ choice
             source=bios.mac diskB=0
 endchoice
 
+config SYSTEM_VERIFY_B
+    bool "Laufwerk B prüflesen"
+    default n
+    help
+        source=bios.mac diskB=+2000
+
 choice
-    prompt "Laufwerk C Typ"
+    prompt "Laufwerk C"
     default SYSTEM_DRIVE_C_0
     config SYSTEM_DRIVE_C_10540
-        bool "DD, SS, 5', 40 Tracks (K5600.10)"
+        bool "5¼ Zoll, 40 Spuren, einseitig (K5600.10)"
         help
             source=bios.mac diskC=10540
     config SYSTEM_DRIVE_C_10580
-        bool "DD, SS, 5', 80 Tracks (K5600.20)"
+        bool "5¼ Zoll, 80 Spuren, einseitig (K5600.20)"
         help
             source=bios.mac diskC=10580
     config SYSTEM_DRIVE_C_11580
-        bool "DD, DS, 5', 80 Tracks (K5601 !!!)"
+        bool "5¼ Zoll, 80 Spuren, doppelseitig (K5601)"
         help
             source=bios.mac diskC=11580
     config SYSTEM_DRIVE_C_00877
-        bool "SD, SS, 8', 77 Tracks (MF3200)"
+        bool "8 Zoll, 77 Spuren, einfache Dichte (MF3200)"
         help
             source=bios.mac diskC=00877
     config SYSTEM_DRIVE_C_10877
-        bool "DD, SS, 8', 77 Tracks (K5602.10, MF6400)"
+        bool "8 Zoll, 77 Spuren, doppelte Dichte (MF6400)"
         help
             source=bios.mac diskC=10877
     config SYSTEM_DRIVE_C_0
@@ -317,27 +354,33 @@ choice
             source=bios.mac diskC=0
 endchoice
 
+config SYSTEM_VERIFY_C
+    bool "Laufwerk C prüflesen"
+    default n
+    help
+        source=bios.mac diskC=+2000
+
 choice
-    prompt "Laufwerk D Typ"
+    prompt "Laufwerk D"
     default SYSTEM_DRIVE_D_0
     config SYSTEM_DRIVE_D_10540
-        bool "DD, SS, 5', 40 Tracks (K5600.10)"
+        bool "5¼ Zoll, 40 Spuren, einseitig (K5600.10)"
         help
             source=bios.mac diskD=10540
     config SYSTEM_DRIVE_D_10580
-        bool "DD, SS, 5', 80 Tracks (K5600.20)"
+        bool "5¼ Zoll, 80 Spuren, einseitig (K5600.20)"
         help
             source=bios.mac diskD=10580
     config SYSTEM_DRIVE_D_11580
-        bool "DD, DS, 5', 80 Tracks (K5601 !!!)"
+        bool "5¼ Zoll, 80 Spuren, doppelseitig (K5601)"
         help
             source=bios.mac diskD=11580
     config SYSTEM_DRIVE_D_00877
-        bool "SD, SS, 8', 77 Tracks (MF3200)"
+        bool "8 Zoll, 77 Spuren, einfache Dichte (MF3200)"
         help
             source=bios.mac diskD=00877
     config SYSTEM_DRIVE_D_10877
-        bool "DD, SS, 8', 77 Tracks (K5602.10, MF6400)"
+        bool "8 Zoll, 77 Spuren, doppelte Dichte (MF6400)"
         help
             source=bios.mac diskD=10877
     config SYSTEM_DRIVE_D_0
@@ -346,243 +389,277 @@ choice
             source=bios.mac diskD=0
 endchoice
 
+config SYSTEM_VERIFY_D
+    bool "Laufwerk D prüflesen"
+    default n
+    help
+        source=bios.mac diskD=+2000
+
+choice
+    prompt "Diskettenpuffer"
+    default SYSTEM_DBUFSZ_10
+    config SYSTEM_DBUFSZ_10
+        bool "1 KByte"
+        help
+            source=bios.mac dbufsz=10
+            Empfohlen, meldet Schreibfehler sofort.
+    config SYSTEM_DBUFSZ_11
+        bool "2 KByte"
+        help
+            source=bios.mac dbufsz=11
+            Kostet 1 KByte Programmspeicher, meldet Schreibfehler verspätet.
+    config SYSTEM_DBUFSZ_12
+        bool "4 KByte"
+        help
+            source=bios.mac dbufsz=12
+            Kostet 3 KByte Programmspeicher, meldet Schreibfehler verspätet.
+endchoice
+
 config SYSTEM_HARDDISK_SUPPORT
-    bool "HardDisk-Unterstützung aktivieren"
+    bool "Festplatte"
+    gesperrt "Treiber fehlt"
+    default n
     help
         source=bios.mac hdsk=1
-        Aktiviert die Unterstützung für XT-kompatible Festplatten im BIOS.
-        Ein Spezialadapter ermöglicht die Nutzung einer HardDisk am 8-bit-Bus.
-        Weitere Informationen siehe cpa_doc.txt und BIOS-Dokumentation.
-    default n
+        XT-Festplatte über einen Spezialadapter.
 
 endmenu
 
-menu "Systemstart Einstellungen"
+menu "Systemstart"
 
 config SYSTEM_AUTOEXEC_STR
-    string "Automatische Komando ausführung (autoexec)"
+    string "Autostart-Befehl"
+    pruefe autostart
     help
         source=bios.mac kltbef=string
-        Es besteht die Moeglichkeit, beim Kaltstart des Systems automatisch
-        ein Kommando auszufuehren z.B. 'DIR *.COM'. Dies kann auch ueber SUBMIT eine Kommando-
-        folge sein.
+        In Großbuchstaben, z. B. DIR *.COM oder SUBM START.
 
 choice
-    prompt "Ausführen bei:"
+    prompt "Autostart ausführen"
     default SYSTEM_AUTOEXEC_COLD
     config SYSTEM_AUTOEXEC_COLD
-        bool "nur bei Kaltstart / Einschalten"
+        bool "nach dem Einschalten"
         help
             source=bios.mac cldcmx=0
-            Befehl wird nur beim Einschalten also Kaltstart des Systems ausgeführt
     config SYSTEM_AUTOEXEC_RESET
-        bool "Kaltstart und Reset"
+        bool "nach dem Einschalten und nach Reset"
         help
             source=bios.mac cldcmx=1
-            Befehl beim Einschalten also Kaltstart des Systems und nach einem Reset ausgeführt
+endchoice
+
+choice
+    prompt "CCP nach Programmende laden"
+    default SYSTEM_WARMSTART_KOPIE
+    config SYSTEM_WARMSTART_KOPIE
+        bool "aus einer Kopie im Speicher"
+        help
+            source=bios.mac wbootv=0
+            Schnell, belegt 2 KByte.
+    config SYSTEM_WARMSTART_KALT
+        bool "durch Neustart des Systems"
+        gesperrt "das System kann nach einem Programm hängen bleiben"
+        help
+            source=bios.mac wbootv=1
+            2 KByte mehr Programmspeicher.
+    config SYSTEM_WARMSTART_DISK
+        bool "von Diskette (@OS.COM)"
+        help
+            source=bios.mac wbootv=2
+            1,75 KByte mehr Programmspeicher. In Laufwerk A muss dann immer eine Systemdiskette liegen.
+    config SYSTEM_WARMSTART_RAM
+        bool "aus der RAM-Floppy"
+        nicht_mit SYSTEM_RAMDISK_NONE "der CCP läge auf dem Laufwerk M:"
+        help
+            source=bios.mac wbootv=3
+            1,75 KByte mehr Programmspeicher. Nur mit eingebauter Karte wählen, sonst kann das System hängen bleiben.
 endchoice
 endmenu
 
 menu "Systemfunktionen"
 config SYSTEM_BCD_UHR
-        bool "Uhr"
-        help
-            source=bios.mac uhrvar=1
-            Verwendung BCD Uhr auf System CTC Kanahl 2 und 3 Kanal 0,1 steht fuer den Anwender frei
+    bool "Uhr"
+    help
+        source=bios.mac uhrvar=1
+        Fragt beim Start nach der Zeit. Belegt die CTC-Kanäle 2 und 3.
+
+config SYSTEM_DATUM
+    bool "Datum zur Uhr"
+    default n
+    braucht SYSTEM_BCD_UHR "das Datum führt die Uhr"
+    help
+        source=bios.mac datvar=1
+        Fragt beim Start auch nach dem Datum.
+
 config SYSTEM_FORMATERKENNUNG
-        bool "autom. Formaterkennung"
-        default y
-        help
-            source=bios.mac format=1
-            Es wird eine automatische Formaterkennung fuer gaengige CP/M-
-            Diskettenformate einschliesslich der SCP-Hausformate von CP/A
-            unterstuetzt. Dies kann unterdrueckt werden, wenn nur mit
-            festen Formaten gearbeitet wird (und eine extra CP/A-Variante
-            fuer den Datenaustausch mit Formaterkennung existiert). In
-            diesem Fall haben die Disketten das Standard-CP/A-Format ent-
-            sprechend dem vorgegebenen LW-Typ.
+    bool "Automatische Formaterkennung"
+    default y
+    ohne_braucht SYSTEM_FORMATBOOT "sonst ist die Systemdiskette nicht lesbar"
+    help
+        source=bios.mac format=1
+        Erkennt gängige CP/M-Diskettenformate. Aus: nur das Standardformat des Laufwerks.
+
 config SYSTEM_FORMATBOOT
-        bool "Format mit Systemspur als Standardformat"
-        default y
-        help
-            source=bios.mac @fsys=1
-            Nur relevant wenn automatische Formaterkennung deaktiviert
-            wenn aktiv, wird immer das Standardformt des Lauwerks mit Systemspur verwendet
+    bool "Standardformat mit Systemspuren"
+    default y
+    help
+        source=bios.mac @fsys=1
+        Wirkt ohne automatische Formaterkennung.
+
 config SYSTEM_MONITOR
-        bool "Verwendung Bios-Monitor"
-        default n
-        help
-            source=bios.mac monitor=1
-            Der  BIOS-Monitor  stellt - seine Generierung vorausgesetzt  -  
-            einen  Satz von residenten Funktionen bereit,  die somit  ohne  
-            Veraenderung  der Speicherplatzbelegung  staendig,  d.h.  auch  
-            waehrend der Arbeit eines Nutzerprogramms zur Verfuegung  ste- 
-            hen. Die Benutzung des Bios-Motitors ist in cpa_doc.txt beschrieben
+    bool "BIOS-Monitor"
+    default n
+    braucht SYSTEM_STOP_FUNCTION "beide benutzen denselben Stack"
+    help
+        source=bios.mac monitor=1
+        Speicher und Register jederzeit per Monitor-Taste ansehen.
 
 config SYSTEM_UMLAUT_ENCODING
-    bool "Umlautumcodierung aktivieren"
+    bool "Umlaute anzeigen"
+    default n
     help
         source=bios.mac umlaut=1
-        Aktiviert die Umcodierung für deutsche Umlaute im Zeichensatz.
-        Umlaute werden auf dem Bildschirm korrekt dargestellt, sofern
-        ein passender Zeichengenerator vorhanden ist. Siehe cpa_doc.txt
-        und BIOS-Dokumentation für Details.
-    default n
+        Braucht einen passenden Zeichengenerator.
+
+choice
+    prompt "Zeichengenerator für Umlaute"
+    default SYSTEM_UMLAUT_ZG_MITTWEIDA
+    help
+        Muss zum eingebauten EPROM passen.
+    config SYSTEM_UMLAUT_ZG_MITTWEIDA
+        bool "IH Mittweida"
+        help
+            source=bios.mac zsuml=1 zsibm=0
+    config SYSTEM_UMLAUT_ZG_IBM
+        bool "IBM-Zeichensatz"
+        help
+            source=bios.mac zsuml=0 zsibm=1
+endchoice
 
 endmenu
-menu "Serielle Schnittstellen und Drucker"
+
+menu "Tastatur"
+choice
+    prompt "Tastatur mit Kennung 80h"
+    default SYSTEM_TASTATUR_K7636
+    help
+        Alle anderen Tastaturen erkennt das System selbst.
+    config SYSTEM_TASTATUR_K7636
+        bool "K7636-Familie"
+        help
+            source=bios.mac typ80=36
+    config SYSTEM_TASTATUR_K763454
+        bool "K7634.54"
+        help
+            source=bios.mac typ80=3454
+endchoice
+
+endmenu
+menu "Drucker und Kopplung"
 
 config SYSTEM_SERIAL_IOBTTY
-    string "iobtty (Drucker 1: Schnittstellen-Konfiguration)"
+    string "Drucker 1: Übertragung (iobtty)"
+    pruefe schnittstelle
     help
         source=bios.mac iobtty=hexstring
-        Konfiguriert die serielle Schnittstelle für Drucker 1.
-        Format: PSCBT
-        P: Parität (0=keine, 1=ungerade, 2=gerade)
-        S: Stopbits (1=1, 2=2, 3=1.5)
-        C: Datenbits (5..8)
-        B: Baudrate (1=9600,2=4800,3=2400,4=1200,5=600,6=300,7=150,8=100,9=75)
-        T: Treiber/Protokoll (0=DC1/DC3, 1=DTR+DSR, 2=Strombauch, 3=DTR+CTS, 5=PIO, ...)
-        Beispiel: 01811 (ohne Parität, 1 Stopbit, 8 Bit, 9600 Bd, DTR)
-        Beispiel: 11710 (ungerade Parität, 1 Stopbit, 7 Bit, 9600 Bd, DC1/3)
-        Siehe bios.mac Zeilen 458-489 für Details und weitere Beispiele.
+        0 = kein Drucker, 00005 bis 00008 = PIO-Drucker, sonst fünf Ziffern, z. B. 01811:
+        Parität (0 keine, 1 ungerade, 2 gerade), Stoppbits (1, 2, 3 = 1,5), Datenbits (5–8),
+        Baud (1 = 9600, 2 = 4800, 3 = 2400, 4 = 1200 … 9 = 75), Protokoll (0 DC1/DC3, 1 DTR/DSR, 3 DTR/CTS).
 
 config SYSTEM_SERIAL_TTYDAT
-    string "ttydat (Daten-Adresse Drucker 1)"
+    string "Drucker 1: Datenport (ttydat)"
+    pruefe port
     help
         source=bios.mac ttydat=hexstring
-        Datenadresse für Drucker 1. Mögliche Karten und Adressen:
-        K8025: 5e (IFSS), 5c, 52
-        K6028/K8025: 50 (V.24)
-        K6022: 54, 50
-        Siehe bios.mac Zeilen 432-449 für weitere Karten und Bemerkungen.
+        V.24 50h, IFSS 5eh, zweite IFSS 52h, PIO 54h.
 
 config SYSTEM_SERIAL_TTYSTA
-    string "ttysta (Status-Adresse Drucker 1)"
+    string "Drucker 1: Statusport (ttysta)"
+    pruefe port
     help
         source=bios.mac ttysta=hexstring
-        Statusadresse für Drucker 1. Mögliche Karten und Adressen:
-        K8025: 5f, 5d, 53
-        K6028/K8025: 51, 53
-        K6022: 56, 51
-        Siehe bios.mac Zeilen 432-449 für weitere Karten und Bemerkungen.
+        V.24 51h, IFSS 5fh, zweite IFSS 53h, PIO 56h.
 
 config SYSTEM_SERIAL_TTYCTS
-    string "ttycts (CTS-Adresse Drucker 1)"
+    string "Drucker 1: Sendetakt, CTC (ttycts)"
+    pruefe port
     help
         source=bios.mac ttycts=hexstring
-        CTS-Adresse für Drucker 1. Mögliche Karten und Adressen:
-        K8025: 58, 0c
-        K6028/K8025: 0c
-        K6022: 58
-        Siehe bios.mac Zeilen 432-449 für weitere Karten und Bemerkungen.
+        V.24 0ch, IFSS 58h, zweite IFSS 0ch.
 
 config SYSTEM_SERIAL_TTYCTR
-    string "ttyctr (CTR-Adresse Drucker 1)"
+    string "Drucker 1: Empfangstakt, CTC (ttyctr)"
+    pruefe port
     help
         source=bios.mac ttyctr=hexstring
-        CTR-Adresse für Drucker 1. Mögliche Karten und Adressen:
-        K8025: 58, 0c
-        K6028/K8025: 0c
-        K6022: 58
-        Siehe bios.mac Zeilen 432-449 für weitere Karten und Bemerkungen.
+        Meist wie der Sendetakt.
 
-# Zweiter Drucker
 config SYSTEM_SERIAL_IOBLPT
-    string "ioblpt (Drucker 2: Schnittstellen-Konfiguration)"
+    string "Drucker 2: Übertragung (ioblpt)"
+    pruefe schnittstelle
     help
         source=bios.mac ioblpt=hexstring
-        Konfiguriert die serielle Schnittstelle für Drucker 2.
-        Format und Bedeutung wie bei iobtty (siehe oben).
+        Wie bei Drucker 1.
 
 config SYSTEM_SERIAL_LPTDAT
-    string "lptdat (Daten-Adresse Drucker 2)"
+    string "Drucker 2: Datenport (lptdat)"
+    pruefe port
     help
         source=bios.mac lptdat=hexstring
-        Datenadresse für Drucker 2. Mögliche Karten und Adressen siehe ttydat.
 
 config SYSTEM_SERIAL_LPTSTA
-    string "lptsta (Status-Adresse Drucker 2)"
+    string "Drucker 2: Statusport (lptsta)"
+    pruefe port
     help
         source=bios.mac lptsta=hexstring
-        Statusadresse für Drucker 2. Mögliche Karten und Adressen siehe ttysta.
 
 config SYSTEM_SERIAL_LPTCTS
-    string "lptcts (CTS-Adresse Drucker 2)"
+    string "Drucker 2: Sendetakt, CTC (lptcts)"
+    pruefe port
     help
         source=bios.mac lptcts=hexstring
-        CTS-Adresse für Drucker 2. Mögliche Karten und Adressen siehe ttycts.
 
 config SYSTEM_SERIAL_LPTCTR
-    string "lptctr (CTR-Adresse Drucker 2)"
+    string "Drucker 2: Empfangstakt, CTC (lptctr)"
+    pruefe port
     help
         source=bios.mac lptctr=hexstring
-        CTR-Adresse für Drucker 2. Mögliche Karten und Adressen siehe ttyctr.
 
-# Koppelschnittstelle
 config SYSTEM_SERIAL_IOBUC1
-    string "iobuc1 (Koppelschnittstelle: Schnittstellen-Konfiguration)"
+    string "Kopplung: Übertragung (iobuc1)"
+    pruefe uc1
     help
         source=bios.mac iobuc1=hexstring
-        Konfiguriert die serielle Schnittstelle für die Koppelschnittstelle (UC1).
-        Format: PSCBT
-        P: Parität (0=keine, 1=ungerade, 2=gerade)
-        S: Stopbits (1=1, 2=2, 3=1.5)
-        C: Datenbits (5..8)
-        B: Baudrate (1=9600,2=4800,3=2400,4=1200,5=600,6=300,7=150,8=100,9=75)
-        T: Treiber/Protokoll (0=DC1/DC3, 1=DTR+DSR, 2=Strombauch, 3=DTR+CTS, 5=PIO, ...)
-        Beispiel: 01811 (ohne Parität, 1 Stopbit, 8 Bit, 9600 Bd, DTR)
-        Beispiel: 11710 (ungerade Parität, 1 Stopbit, 7 Bit, 9600 Bd, DC1/3)
-        Siehe bios.mac Zeilen 458-489 für Details und weitere Beispiele.
+        0 = keine, sonst wie bei Drucker 1 (ohne PIO).
 
 config SYSTEM_SERIAL_UC1DAT
-    string "uc1dat (Daten-Adresse UC1)"
+    string "Kopplung: Datenport (uc1dat)"
+    pruefe port
     help
         source=bios.mac uc1dat=hexstring
-        Datenadresse für UC1. Beispiele für Karten und Adressen:
-        K8025: 5e (IFSS), 5c, 52
-        K6028/K8025: 50 (V.24)
-        K6022: 54, 50
-        Weitere Adressen siehe bios.mac Zeilen 432-449.
 
 config SYSTEM_SERIAL_UC1STA
-    string "uc1sta (Status-Adresse UC1)"
+    string "Kopplung: Statusport (uc1sta)"
+    pruefe port
     help
         source=bios.mac uc1sta=hexstring
-        Statusadresse für UC1. Beispiele für Karten und Adressen:
-        K8025: 5f, 5d, 53
-        K6028/K8025: 51, 53
-        K6022: 56, 51
-        Weitere Adressen siehe bios.mac Zeilen 432-449.
 
 config SYSTEM_SERIAL_UC1CTS
-    string "uc1cts (CTS-Adresse UC1)"
+    string "Kopplung: Sendetakt, CTC (uc1cts)"
+    pruefe port
     help
         source=bios.mac uc1cts=hexstring
-        CTS-Adresse für UC1. Beispiele für Karten und Adressen:
-        K8025: 58, 0c
-        K6028/K8025: 0c
-        K6022: 58
-        Weitere Adressen siehe bios.mac Zeilen 432-449.
 
 config SYSTEM_SERIAL_UC1CTR
-    string "uc1ctr (CTR-Adresse UC1)"
+    string "Kopplung: Empfangstakt, CTC (uc1ctr)"
+    pruefe port
     help
         source=bios.mac uc1ctr=hexstring
-        CTR-Adresse für UC1. Beispiele für Karten und Adressen:
-        K8025: 58, 0c
-        K6028/K8025: 0c
-        K6022: 58
-        Weitere Adressen siehe bios.mac Zeilen 432-449.
 
 config SYSTEM_SERIAL_UC1BFL
-    string "uc1bfl (UC1-Pufferlänge)"
+    string "Kopplung: Empfangspuffer (uc1bfl)"
+    pruefe byte
     help
         source=bios.mac uc1bfl=hexstring
-        Länge des UC1-Puffers. Muss z.B. 2k Bildschirmrollen abfangen können.
-        Empfohlen: >=20 bei 9600 Baud.
-        Beispiel: 20
-        Siehe bios.mac Kommentar zu uc1bfl.
-
+        0 bis 255 Zeichen, bei 9600 Baud mindestens 20.
 
 endmenu

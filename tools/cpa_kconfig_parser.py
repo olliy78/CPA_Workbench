@@ -13,6 +13,8 @@ Unterstützte Kconfig-Konstrukte:
   - menu "Titel" ... endmenu
   - choice ... endchoice (mit prompt, default)
   - config NAME (bool/string, mit help, default)
+  - eigene Zusätze an config: gesperrt, braucht, ohne_braucht, nicht_mit,
+    pruefe (siehe cpa_regeln.py)
 """
 
 import re
@@ -27,6 +29,11 @@ class KconfigConfig:
         self.label = ''
         self.help_text = ''
         self.default = None         # 'y', 'n', None oder String-Wert
+        self.gesperrt = ''          # Grund, warum die Option nicht wählbar ist
+        self.braucht = None         # (Name, Grund)
+        self.ohne_braucht = None    # (Name, Grund)
+        self.nicht_mit = None       # (Name, Grund)
+        self.pruefe = ''            # Prüfung eines Textfeldes
 
 
 class KconfigChoice:
@@ -137,6 +144,12 @@ class _KconfigParser:
                 cfg.help_text = self._parse_help_text()
             elif word == 'prompt':
                 cfg.label = self._extract_quoted(line)
+            elif word == 'gesperrt':
+                cfg.gesperrt = self._extract_quoted(line)
+            elif word in ('braucht', 'ohne_braucht', 'nicht_mit'):
+                setattr(cfg, word, (line.split()[1], self._extract_quoted(line)))
+            elif word == 'pruefe':
+                cfg.pruefe = line.split()[1]
         return cfg
 
     def _parse_choice(self):

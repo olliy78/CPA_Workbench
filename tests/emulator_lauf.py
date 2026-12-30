@@ -2,6 +2,8 @@
 
     emulator_lauf.py <k1520emu> <maschine> <format> <image.hfe> <befehl>...
 
+CPA_EMU_AUSBAU (JSON): weitere Angaben an den Emulator, z. B. {"drive_types": ["K5601", "none"]}
+
 Ausgabe: JSON-Liste, je Befehl der Bildschirmtext danach (Eintrag 0: nach dem Start).
 """
 
@@ -35,18 +37,44 @@ def tippe(text):
         e.run(300_000)
 
 
-e = K1520Emulator(machine=maschine)
+def stelle_uhr():
+    """Beantwortet HH:MM. Kommt ENTER zu dicht nach der Frage, kann es verloren gehen: dann nochmal."""
+    e.run(2_000_000)
+    tippe('1200')
+    for _ in range(10):
+        e.run(20_000_000)
+        if '>' in e.screen_text().split('HH:MM')[-1]:
+            return
+        tippe('')
+
+
+def bis_eingabe():
+    """Wartet, bis die Eingabe frei ist; ein Warmstart kann ein ganzer Kaltstart sein."""
+    ruhig = 0
+    for _ in range(100):
+        text = e.screen_text().rstrip()
+        # Nach einem Kaltstart folgt dem ersten A> noch der Autostart.
+        ruhig = ruhig + 1 if text.endswith('>') else 0
+        if ruhig == 3:
+            return
+        if 'HH:MM' in text and '>' not in text.split('HH:MM')[-1]:
+            stelle_uhr()
+        e.run(2_000_000)
+    sys.exit(f'Keine Eingabeaufforderung mehr. Bildschirm:\n{e.screen_text()}')
+
+
+e = K1520Emulator(machine=maschine, **json.loads(os.environ.get('CPA_EMU_AUSBAU', '{}')))
 if not e.mount_disk(0, image, format_, False):
     sys.exit(e.last_error())
 e.power_on()
 if bis(400_000_000, 'HH:MM', 'A>') == 'HH:MM':          # je nach BIOS: Frage nach der Uhrzeit
-    e.run(2_000_000)
-    tippe('1200')
+    stelle_uhr()
     bis(200_000_000, 'A>')
 e.run(2_000_000)
 schirme = [e.screen_text()]
 for befehl in befehle:
     tippe(befehl)
     e.run(30_000_000)
+    bis_eingabe()
     schirme.append(e.screen_text())
 json.dump(schirme, sys.stdout)

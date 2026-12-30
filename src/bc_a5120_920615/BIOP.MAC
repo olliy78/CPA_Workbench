@@ -167,8 +167,8 @@ em256	equ	0	;=0 ,wenn keine 16-Bit-Erweiterung
 			;=1 ,wenn 16-Bit-Erweiterung vorhanden
 	IF 	em256
 biosln	aset	biosln+2a0h
-em256adr equ	8000h	;256k-RAM wird vom U880 unter Adr. 
-			;8000..0BFFFH angesprochen
+em256adr equ	4000h	;256k-RAM wird vom U880 unter Adr. 
+			;4000..07FFFH angesprochen (8000h: BIOS schnell zu lang)
 			;!! 0 nicht moeglich wegen Konflikt mit Kaltstart
 modadr	equ	0a8h	;Moduladresse der em256
 	ENDIF
@@ -780,7 +780,7 @@ intvr	aset	intvec+intvl	;nur hinterer teil genutzt
  .printx *
   printh  <BIOS beginnt auf            >,biosad
  IF em256
-  IF	((biosad-1600h lt 0c000h) and wbootv eq 5) or biosad lt 0c000h 
+  IF	(em256adr eq 8000h) and (((biosad-1600h lt 0c000h) and wbootv eq 5) or biosad lt 0c000h)
  .printx *!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 .printx * em256adr im Quelltext auf 4000H aendern! (BIOS zu lang)
 .printx * Neuuebersetzung notwendig !

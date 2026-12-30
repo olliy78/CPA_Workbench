@@ -34,6 +34,8 @@ import platform
 import subprocess
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cpa_regeln                                                               # noqa: E402
+from cpa_kconfig_parser import parse_kconfig                                    # noqa: E402
 from gw_suche import finde_gw                                                   # noqa: E402
 
 
@@ -290,7 +292,7 @@ class CPABuilder:
             if sources:
                 # Häufigste Quelldatei ist die Hauptdatei
                 main_src = max(sources, key=sources.get)
-                return main_src.replace('.mac', '')
+                return os.path.splitext(main_src)[0].lower()
 
         # Methode 2: Dateisystem durchsuchen (case-insensitive, biop vor bios)
         src_dir = os.path.join(self.project_dir, 'src', variant)
@@ -407,6 +409,17 @@ class CPABuilder:
             self.log(f"    Bootsektor erzeugt: {bootsec_out} ({size} Bytes)")
         else:
             raise RuntimeError("build.py hat keine bootsec.bin erzeugt!")
+
+    # --- Prüfung der Systemkonfiguration ---
+
+    def pruefe_system(self, config):
+        """Mängel der Systemkonfiguration (cpa_regeln.py); leer ohne Systemwerte in config."""
+        variant = self.get_variant(config)
+        kconfig = self._abs(os.path.join('config', variant or '', 'Kconfig.system'))
+        if not variant or not os.path.isfile(kconfig) or not any(
+                k.startswith('CONFIG_SYSTEM_') for k in config):
+            return []
+        return cpa_regeln.pruefe(parse_kconfig(kconfig), config)
 
     # --- Patch-Integration ---
 
@@ -557,10 +570,19 @@ class CPABuilder:
         else:
             self.log("[STEP 4] Assemblieren mit M80")
             m80_arg = f'={main_src}/L'
-        result = self._run(
-            [cparun_abs, 'm80', m80_arg],
-            cwd=build_abs, check=False
-        )
+        for _ in range(4):
+            result = self._run(
+                [cparun_abs, 'm80', m80_arg],
+                cwd=build_abs, check=False
+            )
+            self._pruefe_bios_meldungen(result.stdout or '')
+            fehlt = self._bios_ueberlauf(result.stdout or '')
+            if not fehlt:
+                break
+            self._biosln_vergroessern(os.path.join(build_abs, f'{main_src}.mac'), fehlt)
+        else:
+            raise RuntimeError("Das BIOS bleibt zu lang, seine Interruptvektoren würden überschrieben "
+                               "(siehe Protokoll)")
 
         # STEP 5: M80 Assemblierung - ERL-Datei (relocatable Objektcode) erzeugen
         self.log(f"[STEP 5] Assembliere {main_src}.erl")
@@ -640,6 +662,42 @@ class CPABuilder:
         if 'No Fatal error' not in ausgabe:
             raise RuntimeError(f"M80 meldet Fehler in {quelle} (siehe Protokoll)")
 
+    @staticmethod
+    def _ohne_steuerzeichen(ausgabe):
+        """printh schreibt zwischen Text und Zahl ein Backspace."""
+        return re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', ausgabe)
+
+    @classmethod
+    def _bios_ueberlauf(cls, ausgabe):
+        """Um wie viele Bytes biosln zu klein ist (0 = passt).
+
+        Das BIOS schätzt seine Länge als Summe fester Zuschläge je Option und legt danach
+        Ladeadresse und Interruptvektoren fest.  Reicht die Schätzung nicht, überschreibt der
+        Code die Vektoren.  M80 gibt das nur als Text aus und meldet keinen Fehler.
+        """
+        m = re.search(r'vergroessern um\s+([0-9A-Fa-f]+)', cls._ohne_steuerzeichen(ausgabe))
+        return int(m.group(1), 16) if m else 0
+
+    @classmethod
+    def _pruefe_bios_meldungen(cls, ausgabe):
+        """Unzulässige Kombinationen, die das BIOS (bioschk.mac) selbst erkennt und nur ausgibt."""
+        zeilen = [z.strip(' *\t\r') for z in cls._ohne_steuerzeichen(ausgabe).splitlines()]
+        for i, z in enumerate(zeilen):
+            if z.startswith('Neuuebersetzung notwendig'):
+                raise RuntimeError(f"Das BIOS lehnt die Konfiguration ab: {zeilen[i - 1] if i else z}")
+
+    def _biosln_vergroessern(self, quelle, bytes_):
+        """Grundwert von biosln erhöhen, nur in der Kopie in build/."""
+        with open(quelle, 'rb') as f:
+            text = f.read()
+        neu, anzahl = re.subn(rb'(?mi)^(biosln[ \t]+aset[^\n]*\n)',
+                              rb'\g<1>biosln\taset\tbiosln+0%xh\r\n' % bytes_, text, count=1)
+        if not anzahl:
+            raise RuntimeError(f"BIOS um {bytes_} Bytes zu lang und kein biosln in {quelle}")
+        with open(quelle, 'wb') as f:
+            f.write(neu)
+        self.log(f"[INFO] BIOS länger als geschätzt: biosln um {bytes_} Bytes vergrößert, neuer Durchlauf")
+
     def build_urlader(self, variant):
         """Lade-ROM (Urlader-EPROM) der Variante bauen, falls src/<variante>/urlader/*.mac existiert.
 
@@ -685,7 +743,7 @@ class CPABuilder:
             str: Hex-Wert (z.B. 'E800') oder None wenn nicht gefunden
         """
         # Steuerzeichen (0x00-0x1F außer \n\r\t) entfernen
-        cleaned = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', asm_output)
+        cleaned = CPABuilder._ohne_steuerzeichen(asm_output)
         m = re.search(r'/p:\s*([0-9A-Fa-f]{4,})', cleaned)
         return m.group(1) if m else None
 
@@ -940,6 +998,9 @@ class CPABuilder:
             config: Config-Dict mit allen Konfigurationsoptionen
         """
         self.log(f"[START] Build-Target: {target}")
+        maengel = self.pruefe_system(config)
+        if maengel:
+            raise RuntimeError('Diese Systemkonfiguration geht nicht: ' + '; '.join(maengel))
         if target != 'os':
             self._get_disk_format(config)       # unpassenden Diskettentyp vor dem Bau melden
 
