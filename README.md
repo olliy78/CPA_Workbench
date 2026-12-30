@@ -317,7 +317,7 @@ Beide Dateien können angepasst werden, wenn z.B. Disketten von anderen Systemen
 
 ### bootsec.bin
 
-Für die Erstellung bootfähiger Images wird die Datei `bootsec.bin` aus dem jeweiligen `prebuilt/<systemvariante>/`-Ordner verwendet. Die Build-Engine schreibt sie automatisch an die korrekte Stelle im Diskettenimage.
+Für die Erstellung bootfähiger Images wird die Datei `bootsec.bin` aus dem jeweiligen `prebuilt/<systemvariante>/`-Ordner verwendet. Die Build-Engine schreibt sie automatisch an die korrekte Stelle im Diskettenimage. Beim PC 1715 trägt sie vorher die Länge von `@os.com` in den Bootkopf ein (`build/bootsec.bin`), denn der Urlader lädt genau so viele Sätze, wie dort stehen.
 
 ## Zusatztool: extract_files (Kommandozeile)
 

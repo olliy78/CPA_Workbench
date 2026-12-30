@@ -74,6 +74,10 @@ class CPABuilder:
     # A5120: sein Urlader (S502) erwartet das Wort F003H am Anfang von Spur 0 Sektor 1
     # (prebuilt/pc_1715/bootsec.bin, 128 B, enthaelt zugleich den Verzeichniseintrag @OS.COM).
     BOOTSEC_PER_VARIANT = ('pc_1715',)
+    # Ladeliste im Bootkopf des PC 1715 ab 0CH, je Eintrag Zieladresse (Wort), Anzahl Saetze zu
+    # 128 B (Wort), Marke (FFH = letzter).  Der zweite Eintrag (ab 11H) laedt @OS.COM nach 3780H.
+    PC1715_LADEEINTRAG = 0x11
+    PC1715_LADEADRESSE = 0x3780
     # Varianten, deren Kconfig.system hauptsaechlich eine ANDERE Datei patcht (GIDE-CP/A:
     # die Einstellungen stehen in setup.mac, assembliert wird bios.mac, das setup.mac einbindet).
     MAIN_SOURCE_OVERRIDE = {'gide_a5120': 'bios'}
@@ -777,6 +781,30 @@ class CPABuilder:
                 dateien[fname.upper()] = pfad
         return list(dateien.values())
 
+    def _bootkopf_mit_laenge(self, bootsector, os_datei):
+        """Bootkopf des PC 1715 mit der Satzzahl von @os.com nach build/ schreiben.
+
+        Der Urlader laedt genau so viele Saetze, wie im Bootkopf stehen; die Vorlage in
+        prebuilt/ nennt 104 (13312 B).  Ein groesseres System wuerde abgeschnitten und
+        bliebe beim Start mit leerem Bildschirm stehen.
+
+        Returns:
+            str: Pfad des angepassten Bootkopfs, relativ zum Projekt
+        """
+        with open(self._abs(bootsector), 'rb') as f:
+            kopf = bytearray(f.read())
+        p = self.PC1715_LADEEINTRAG
+        if (len(kopf) != 128 or kopf[p:p + 2] != self.PC1715_LADEADRESSE.to_bytes(2, 'little')
+                or kopf[p + 4] != 0xFF):
+            raise RuntimeError(f"{bootsector}: kein Bootkopf des PC 1715")
+        saetze = (os.path.getsize(self._abs(os_datei)) + 127) // 128
+        kopf[p + 2:p + 4] = saetze.to_bytes(2, 'little')
+        ziel = os.path.join(self.BUILD_DIR, 'bootsec.bin')
+        with open(self._abs(ziel), 'wb') as f:
+            f.write(kopf)
+        self.log(f"[INFO] Bootkopf laedt {saetze} Saetze ({saetze * 128} Bytes) @os.com")
+        return ziel
+
     def build_diskimage(self, config):
         """Bootfaehiges Diskettenimage build/cpadisk.img erstellen.
 
@@ -803,6 +831,9 @@ class CPABuilder:
             alt = self._abs(os.path.join(paths['build_dir'], f'cpadisk.{endung}'))
             if os.path.isfile(alt):
                 os.remove(alt)
+
+        if variant in self.BOOTSEC_PER_VARIANT:
+            bootsector = self._bootkopf_mit_laenge(bootsector, paths['os_target'])
 
         self.log(f"[STEP 1] Lege Diskette an: {typ_text}, Bootsektor {bootsector}")
         self._run_disktool('create', image, '--fs', fs, '--boot', bootsector)

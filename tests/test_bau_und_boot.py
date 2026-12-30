@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 
 import pytest
@@ -63,6 +64,51 @@ def test_scp_mit_echtem_greaseweazle(gebaut, variante):
         pytest.skip(str(fehler))
     builder.build('diskimagescp', bau_config(variante, CONFIG_BUILD_LISTING='y'))
     assert (projekt / 'build' / 'cpadisk.scp').read_bytes()[:3] == b'SCP'
+
+
+def pruefe_bootkopf(build):
+    """Was der Urlader des PC 1715 laut Ladeliste holt, muss genau @os.com sein."""
+    image = (build / 'cpadisk.img').read_bytes()
+    system = (build / '@os.com').read_bytes()
+    # Ab Satz 1 hintereinander: erst der Rest des Verzeichnisses, dann @OS.COM.
+    verzeichnis, saetze = (int.from_bytes(image[p:p + 2], 'little') for p in (0x0E, 0x13))
+    anfang = (1 + verzeichnis) * 128
+    geladen = image[anfang:anfang + saetze * 128]
+    assert geladen[:len(system)] == system
+    assert len(geladen) - len(system) < 128
+
+
+@pytest.mark.bau
+@je_variante(['pc_1715'])
+def test_bootkopf_laedt_das_ganze_system(gebaut, variante):
+    projekt, _ = gebaut(variante)
+    pruefe_bootkopf(projekt / 'ergebnis')
+
+
+@pytest.mark.boot
+def test_pc1715_startet_mit_mehr_als_104_saetzen(projekt):
+    """Mit Monitor ist @os.com länger, als die Vorlage des Bootkopfs vorsieht."""
+    from conftest import PROJEKT
+    emulator = CPABuilder(str(PROJEKT), log_callback=lambda _: None).find_disktool_app()
+    if emulator is None:
+        pytest.skip('k1520emu nicht gefunden (../a5120emu oder $K1520_HOME)')
+    python, haupt = emulator
+    quelle = projekt / 'src' / 'pc_1715' / 'biop.mac'
+    text, anzahl = re.subn(rb'(?im)^(monitor[ \t]+equ[ \t]+)0', rb'\g<1>1', quelle.read_bytes())
+    assert anzahl == 1
+    quelle.write_bytes(text)
+    vorlage = (projekt / 'prebuilt' / 'pc_1715' / 'bootsec.bin').read_bytes()
+    CPABuilder(str(projekt), log_callback=lambda _: None).build('diskimagehfe', bau_config('pc_1715'))
+    build = projekt / 'build'
+    assert (build / '@os.com').stat().st_size > 104 * 128
+    assert (projekt / 'prebuilt' / 'pc_1715' / 'bootsec.bin').read_bytes() == vorlage
+    pruefe_bootkopf(build)
+    lauf = subprocess.run(
+        [python, PROJEKT / 'tests' / 'emulator_lauf.py', os.path.dirname(os.path.dirname(os.path.dirname(haupt))),
+         *MASCHINEN['pc_1715'], build / 'cpadisk.hfe', 'dir @os.com'],
+        capture_output=True, text=True, cwd=projekt, timeout=110)
+    assert lauf.returncode == 0, lauf.stderr[-3000:]
+    assert '@OS' in json.loads(lauf.stdout)[1].upper().rsplit('>', 2)[-2].replace('DIR @OS.COM', '')
 
 
 #: Variante → Maschine und Diskettenformat des Emulators
