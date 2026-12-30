@@ -1,0 +1,82 @@
+;	CPABAS (CPPBAS, 2nd Loader) fuer PC 1715
+;	Rekonstruierte Quelle fuer M80; ergibt prebuilt/pc_1715: cpabas.erl
+;	Entstanden aus src/gide_a5120/cpabas.mac
+;	Pruefen: python3 tools/rekonstruktion/pruefen.py
+;
+;--------------------------
+;CPABAS original
+;--------------------------
+;
+TITLE	Basis-Modul (2nd Loader)
+        .z80
+;
+EXTRN   CCP
+EXTRN   BIOS
+EXTRN   BIOSCE
+;
+DEFAULT equ     0004h                   ; default Laufwerk
+;
+START:          												; Start auf Adresse 0100h 
+        LD      HL,CCPKOP-START+0100h   ; Offset CCP im File
+        LD      A,(DEFAULT)             ; default Laufwerk nach A
+        JR      LOADER
+        ;
+        DEFS    24,0				;
+        LD      HL,3800H                ;Rest eines aelteren Laders, wird uebersprungen
+        DI
+        LD      DE,0812H
+        OUT     (24H),A
+        LD      A,(0009H)
+        CP      18H
+        OUT     (28H),A
+        JR      Z,L0133
+        DEC     DE
+L0133:  LD      A,(DE)
+				;
+LOADER: DI
+        LD      SP,CCP  		; Ladeadresse CCP, Stack abwaerts (z.B.0B300h)
+        PUSH    HL      		; Ofsett sichern
+        AND     3       		; ausmaskieren der hoeheren Bits des aktuellen Laufwerks
+        PUSH    AF      		; sichern
+        LD      BC,1603H		; Laenge CCP,BDOS+3 = 1603h
+        ADD     HL,BC   		; 180h Ofsett dazu = 1783h
+        EX      DE,HL   		; Adresse nach DE
+        LD      HL,CCP  		; CCP Ladeadresse
+        ADD     HL,BC   		; (z.B. 0B300h) + 1603h = 0D303h
+        LD      BC,30H  		; Laenge fuer Ueberpruefung jungfrl. Start
+LVERG:  LD      A,(DE)  		; Daten aus geladenem File
+        INC     DE      		; erhoehen
+        CPI             		; Vergleich A,(HL)
+        JR      NZ,LJUNG		; Nicht gleich, neu laden, jungfrl. Start
+        LD      A,B
+        OR      C
+        JR      NZ,LVERG		; 30h verglichen?
+        POP     AF      		; ja identisch, restauriere akt. Laufw.
+        SET     7,A     		; Flag setzten fuer nicht jungfrl. Start
+        PUSH    AF
+LJUNG:                  		; Neu laden
+        LD      A,3                     ; Interrupts sperren bzw. Kanalreset
+        OUT     (8),A
+        OUT     (9),A
+        OUT     (0AH),A
+        OUT     (0BH),A
+        OUT     (5),A
+        OUT     (7),A
+        LD      A,0FFH
+        OUT     (20H),A
+        XOR     A
+        OUT     (19H),A
+        POP     AF      		; aktives Laufwerk zurueck nach A
+        LD      DE,CCP  		; CCP Ladeadresse
+        LD      HL,BIOSCE   ; Endadresse BIOS
+        OR      A       		; Carry ruecksetzen fuer Subtraktion
+        SBC     HL,DE   		; Subtraktion
+        LD      B,H     		; umzuladende Laenge nach BC 
+        LD      C,L
+        POP     HL      		; Offset im File (Quelladresse CCP)
+        LDIR            		; Umladen
+        JP      BIOS    		; BIOS Kaltstart
+        DEFS    3,0
+CCPKOP  equ     $       		; Hier Kopie des CCP
+        END
+        

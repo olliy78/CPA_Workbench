@@ -260,7 +260,7 @@ Der Build-Fortschritt wird im Log-Bereich am unteren Fensterrand angezeigt. Das 
 Der Build-Prozess umfasst folgende automatische Schritte:
 
 1. `build/`-Verzeichnis vorbereiten (optional: bereinigen)
-2. `.mac`-Quelldateien und `.erl`-Prebuilt-Dateien ins `build/`-Verzeichnis kopieren
+2. `.mac`-Quelldateien und `.erl`-Prebuilt-Dateien ins `build/`-Verzeichnis kopieren; CPABAS, CCP und BDOS aus den rekonstruierten Quellen in `tools/rekonstruktion/` assemblieren
 3. Assembler-Quellen mit den konfigurierten Werten patchen
 4. BIOS-Quelle mit `cparun m80` assemblieren (erzeugt Listing und `.erl`-Datei)
 5. Ladeadresse `/p:` aus dem Assembler-Log extrahieren
@@ -360,7 +360,7 @@ Die extrahierten Dateien werden im Ordner `Disketten/<ImageName>/` abgelegt. Um 
 
 1. **Verzeichnisse anlegen:**
    - `src/<neue_variante>/` – Quelltexte (z.B. von `src/bc_a5120/` kopieren)
-   - `prebuilt/<neue_variante>/` – Vorgefertigte Systemteile (BDOS.ERL, CCP.ERL, bootsec.bin)
+   - `prebuilt/<neue_variante>/` – Vorgefertigte Systemteile (BDOS.ERL, CCP.ERL, bootsec.bin); BDOS, CCP und CPABAS können stattdessen über `MODULE_SOURCES` in `tools/cpa_builder.py` aus Quellen gebaut werden
    - `config/<neue_variante>/Kconfig.system` – Konfigurationsdatei
    - `additions/<neue_variante>/` – Systemspezifische Zusatztools
 

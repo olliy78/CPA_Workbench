@@ -74,6 +74,25 @@ class CPABuilder:
     MAIN_SOURCE_OVERRIDE = {'gide_a5120': 'bios'}
     # Unterordner src/<variante>/urlader/: Lade-ROM (EPROM) der Variante, wird als build/<name>.bin gebaut.
     URLADER_SUBDIR = 'urlader'
+    # Quellen von CPABAS, CCP und BDOS je Variante (rekonstruiert, siehe
+    # tools/rekonstruktion/README.md).  Sie werden bei jedem OS-Bau assembliert und ersetzen
+    # das gleichnamige Modul aus prebuilt/.  Varianten ohne Eintrag linken prebuilt/ unveraendert;
+    # prebuilt/ bleibt ausserdem die Referenz fuer tools/rekonstruktion/pruefen.py.
+    REKO_DIR = os.path.join('tools', 'rekonstruktion', 'src')
+    MODULE_SOURCES = {
+        'bc_a5120': {'cpabas': os.path.join(REKO_DIR, 'cpbas51.mac'),
+                     'ccp': os.path.join(REKO_DIR, 'ccp89.mac'),
+                     'bdos': os.path.join(REKO_DIR, 'bdos88.mac')},
+        'gide_a5120': {'cpabas': os.path.join('src', 'gide_a5120', 'cpabas.mac'),
+                       'ccp': os.path.join(REKO_DIR, 'ccp89.mac'),
+                       'bdos': os.path.join(REKO_DIR, 'bdos88.mac')},
+        'pc_1715': {'cpabas': os.path.join(REKO_DIR, 'cpbas17.mac'),
+                    'ccp': os.path.join(REKO_DIR, 'ccp87.mac'),
+                    'bdos': os.path.join(REKO_DIR, 'bdos86.mac')},
+        'pc_1715_870330': {'cpabas': os.path.join(REKO_DIR, 'cpbas51.mac'),
+                           'ccp': os.path.join(REKO_DIR, 'ccp87.mac'),
+                           'bdos': os.path.join(REKO_DIR, 'bdos86.mac')},
+    }
 
     def __init__(self, project_dir, log_callback=None):
         """
@@ -406,6 +425,7 @@ class CPABuilder:
             'config_dir': os.path.join('config', variant),
             'additions_dir': self.ADDITIONS_DIR,
             'tools_dir': self.TOOLS_DIR,
+            'module_sources': self.MODULE_SOURCES.get(variant, {}),
             'os_target': os.path.join(self.BUILD_DIR, '@os.com'),
             # Fuer Diskettenbau die feste Prebuilt-Version verwenden (A5120-SYL-Lader),
             # ausser die Variante hat einen eigenen Bootkopf (BOOTSEC_PER_VARIANT).
@@ -525,6 +545,7 @@ class CPABuilder:
           - src/*.mac             (gemeinsame Quellen)
           - src/<variant>/*.mac   (variantenspezifische Quellen)
           - prebuilt/<variant>/*.erl  (vorkompilierte Module)
+          - Quellen aus MODULE_SOURCES (CPABAS, CCP, BDOS)
         """
         os_abs = self._abs(os_target)
         if not os.path.isfile(os_abs):
@@ -539,6 +560,7 @@ class CPABuilder:
             os.path.join(self._abs(paths['prebuilt_dir']), '*.erl'),
             os.path.join(self._abs(paths['prebuilt_dir']), '*.ERL'),
         ]
+        source_patterns += [self._abs(src) for src in paths['module_sources'].values()]
         for pattern in source_patterns:
             for src_file in glob.glob(pattern):
                 if os.path.getmtime(src_file) > os_mtime:
@@ -553,7 +575,8 @@ class CPABuilder:
         Ablauf in 7 Schritten:
         1. .mac-Quelldateien nach build/ kopieren (gemeinsam + variantenspezifisch)
         2. Vorkompilierte .erl-Module aus prebuilt/ kopieren
-        3. Build-Tools (m80.com, linkmt.com) nach build/ kopieren
+        3. Build-Tools (m80.com, linkmt.com) nach build/ kopieren und
+           CPABAS, CCP, BDOS aus den Quellen assemblieren (MODULE_SOURCES)
         4. M80: Listing erzeugen (für /p:-Wert-Extraktion)
         5. M80: ERL-Datei assemblieren
         6. /p:-Wert extrahieren und mit LINKMT zu @OS.COM linken
@@ -601,7 +624,7 @@ class CPABuilder:
             shutil.copy2(mac, dst)
 
         # STEP 2: Vorkompilierte ERL-Module aus prebuilt/ kopieren
-        # (bdos.erl, ccp.erl, cpabas.erl - diese werden nicht neu assembliert)
+        # (bdos.erl, ccp.erl, cpabas.erl werden in STEP 3 ersetzt, soweit Quellen vorliegen)
         self.log("[STEP 2] Kopiere ERL-Dateien aus prebuilt/")
         for erl in glob.glob(os.path.join(self._abs(paths['prebuilt_dir']), '*.erl')):
             shutil.copy2(erl, build_abs)
@@ -617,6 +640,7 @@ class CPABuilder:
             src = os.path.join(self._abs(paths['tools_dir']), tool)
             if os.path.isfile(src):
                 shutil.copy2(src, build_abs)
+        self._build_modules(paths['module_sources'], build_abs)
 
         # STEP 4: Assemblieren mit M80 - Listing erzeugen (für /p:-Wert-Extraktion)
         # Das Listing enthält den /p:-Wert, der für den Linker benötigt wird.
@@ -682,6 +706,22 @@ class CPABuilder:
 
         self.log("[FERTIG] @OS.COM wurde erfolgreich erzeugt.")
         self.build_urlader(variant)
+
+    def _build_modules(self, sources, build_abs):
+        """CPABAS, CCP und BDOS aus den Quellen zu build/<modul>.erl assemblieren.
+
+        M80 meldet Fehler nur im Text, nicht im Rueckgabewert.  Das Modul aus prebuilt/
+        wird deshalb vorher entfernt, damit es nach einem Fehler nicht still gelinkt wird.
+        """
+        for modul, quelle in sources.items():
+            self.log(f"[STEP 3] Assembliere {modul}.erl aus {quelle}")
+            erl = os.path.join(build_abs, modul + '.erl')
+            if os.path.isfile(erl):
+                os.remove(erl)
+            shutil.copy2(self._abs(quelle), os.path.join(build_abs, modul + '.mac'))
+            result = self._run([self._abs(self.cparun), 'm80', f'{modul}.erl={modul}'], cwd=build_abs)
+            if 'No Fatal error' not in (result.stdout or '') or not os.path.isfile(erl):
+                raise RuntimeError(f"{modul}: M80 meldet Fehler in {quelle}")
 
     def build_urlader(self, variant):
         """Lade-ROM (Urlader-EPROM) der Variante bauen, falls src/<variante>/urlader/*.mac existiert.
