@@ -1,12 +1,13 @@
 """Build-Engine ohne echten Bau: Auswahl, Suche nach Werkzeugen, Schreibwege, Fehlertexte."""
 
 import os
+import subprocess
 import sys
 from types import SimpleNamespace
 
 import gw_suche
 import pytest
-from conftest import VARIANTEN, bau_config
+from conftest import PROJEKT, VARIANTEN, bau_config
 from cpa_builder import CPABuilder
 
 
@@ -59,6 +60,19 @@ def test_m80_ausgabe_wird_geprueft(ausgabe, meldung):
     else:
         with pytest.raises(RuntimeError, match=meldung):
             CPABuilder._pruefe_m80(SimpleNamespace(stdout=ausgabe), 'x.mac')
+
+
+def test_git_liefert_alle_quellen_mit_crlf():
+    """Auch BIOP.MAC: ein frischer Klon hatte dort LF, M80 las darin keine Zeile."""
+    if not (PROJEKT / '.git').exists():
+        pytest.skip('keine Git-Arbeitskopie')
+    dateien = [d for d in subprocess.run(['git', 'ls-files', '-z'], cwd=PROJEKT, check=True,
+                                         capture_output=True, text=True).stdout.split('\0')
+               if d.lower().endswith('.mac')]
+    felder = subprocess.run(['git', 'check-attr', '-z', '--stdin', 'eol'], cwd=PROJEKT, check=True,
+                            input='\0'.join(dateien), capture_output=True, text=True).stdout.split('\0')
+    assert len(dateien) > 100
+    assert not [d for d, wert in zip(felder[::3], felder[2::3]) if wert != 'crlf']
 
 
 def test_ladeadresse_aus_der_ausgabe():

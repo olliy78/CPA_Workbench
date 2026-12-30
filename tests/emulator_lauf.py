@@ -17,12 +17,13 @@ from app.core_binding.k1520 import K1520Emulator                                
 EINGABE = 0x01000004                                                            # Qt.Key_Return
 
 
-def bis(text, takte):
+def bis(takte, *texte):
     while takte > 0:
         takte -= e.run(400_000)
-        if text in e.screen_text():
-            return
-    sys.exit(f'"{text}" erscheint nicht. Bildschirm:\n{e.screen_text()}')
+        for text in texte:
+            if text in e.screen_text():
+                return text
+    sys.exit(f'"{texte[-1]}" erscheint nicht. Bildschirm:\n{e.screen_text()}')
 
 
 def tippe(text):
@@ -38,11 +39,10 @@ e = K1520Emulator(machine=maschine)
 if not e.mount_disk(0, image, format_, False):
     sys.exit(e.last_error())
 e.power_on()
-if maschine == 'pc1715':                # fragt beim Start nach der Uhrzeit
-    bis('HH:MM', 400_000_000)
+if bis(400_000_000, 'HH:MM', 'A>') == 'HH:MM':          # je nach BIOS: Frage nach der Uhrzeit
     e.run(2_000_000)
     tippe('1200')
-bis('A>', 200_000_000)
+    bis(200_000_000, 'A>')
 e.run(2_000_000)
 schirme = [e.screen_text()]
 for befehl in befehle:

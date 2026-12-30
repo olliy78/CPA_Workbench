@@ -65,8 +65,10 @@ def test_scp_mit_echtem_greaseweazle(gebaut, variante):
     assert (projekt / 'build' / 'cpadisk.scp').read_bytes()[:3] == b'SCP'
 
 
-#: Variante → Maschine und Diskettenformat des Emulators
-MASCHINEN = {'bc_a5120': ('a5120', 'cpa780'), 'pc_1715': ('pc1715', 'cpa800')}
+#: Variante → Maschine und Diskettenformat des Emulators.  pc_1715_870330 ist trotz ihres
+#: Namens ein System für den A5120 (BIOP.MAC: "dev equ ba51").
+MASCHINEN = {'bc_a5120': ('a5120', 'cpa780'), 'pc_1715_870330': ('a5120', 'cpa780'),
+             'pc_1715': ('pc1715', 'cpa800')}
 
 
 @pytest.mark.boot

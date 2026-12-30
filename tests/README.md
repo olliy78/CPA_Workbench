@@ -33,6 +33,5 @@
 
 - Echte Laufwerke und Greaseweazle-Hardware.
 - `gide_a5120` wird gebaut, aber nicht gebootet.
-- `pc_1715_870330` wird gebaut, startet im Emulator (PC 1715, 780K) aber nicht: Der Bildschirm bleibt leer. Die Ursache ist offen.
 - Das Aussehen der Oberfläche; geprüft wird, was sie tut.
 - `readDiskUI`/`writeDiskUI` (Tkinter): Sie werden durch das k1520DiskTool abgelöst.

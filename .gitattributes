@@ -4,7 +4,8 @@
 # Bestimmte Dateien immer mit CRLF auschecken
 *.bat text eol=crlf
 *.py text eol=lf
-*.mac text eol=crlf
+# M80 braucht CRLF; Git unterscheidet hier Gross- und Kleinschreibung
+*.[mM][aA][cC] text eol=crlf
 
 # Bestimmte Dateien immer mit LF auschecken
 *.sh text eol=lf
