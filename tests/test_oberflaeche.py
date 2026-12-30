@@ -155,7 +155,7 @@ def test_hilfetext_folgt_der_auswahl(fenster):
 
 
 def test_variante_ohne_systemkonfiguration(fenster):
-    fenster.variante_waehlen('pc_1715_870330')
+    fenster.variante_waehlen('bc_a5120_920615')
     assert not fenster.system_view.wahlen
     assert fenster.patchen()
 

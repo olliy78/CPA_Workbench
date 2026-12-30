@@ -16,7 +16,7 @@ import pytest                                                # noqa: E402
 PROJEKT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(PROJEKT), str(PROJEKT / 'tools'), str(PROJEKT / 'packaging')]
 
-VARIANTEN = ['bc_a5120', 'gide_a5120', 'pc_1715', 'pc_1715_870330']
+VARIANTEN = ['bc_a5120', 'bc_a5120_920615', 'gide_a5120', 'pc_1715']
 
 
 def kopiere_projekt(ziel):

@@ -1,0 +1,3 @@
+CP/A fuer A5120, BIOS vom 15.06.92 (J. Felgentreu), Hauptquelle BIOP.MAC.
+Grundlage ist der Stand vom 30.03.87 (BIOSXON.MAC).
+Hiess hier frueher pc_1715_870330, ist aber kein System fuer den PC 1715.

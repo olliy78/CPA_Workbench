@@ -5,10 +5,10 @@ Stand 2026-12-30. Prüfen: `python3 tools/rekonstruktion/pruefen.py` (baut alles
 | Quelle | ergibt `prebuilt/…` | Stempel im Modul | Ergebnis |
 |---|---|---|---|
 | `src/ccp89.mac` | `bc_a5120`, `gide_a5120` `ccp.erl` | 11.01.89 | Datei bitgleich |
-| `src/ccp87.mac` | `pc_1715`, `pc_1715_870330` `ccp.erl` | 06.03.87 | Inhalt gleich ¹ |
+| `src/ccp87.mac` | `pc_1715`, `bc_a5120_920615` `ccp.erl` | 06.03.87 | Inhalt gleich ¹ |
 | `src/bdos88.mac` | `bc_a5120`, `gide_a5120` `bdos.erl` | 11.09.88 | Datei bitgleich |
-| `src/bdos86.mac` | `pc_1715`, `pc_1715_870330` `bdos.erl` | 24.08.86 | Inhalt gleich ¹ |
-| `src/cpbas51.mac` | `bc_a5120`, `pc_1715_870330` `cpabas.erl` | – | Datei bitgleich |
+| `src/bdos86.mac` | `pc_1715`, `bc_a5120_920615` `bdos.erl` | 24.08.86 | Inhalt gleich ¹ |
+| `src/cpbas51.mac` | `bc_a5120`, `bc_a5120_920615` `cpabas.erl` | – | Datei bitgleich |
 | `src/cpbas17.mac` | `pc_1715` `cpabas.erl` | – | Datei bitgleich |
 
 ¹ Hinter dem Dateiendesatz steht im letzten 128-Byte-Satz zufälliger Pufferinhalt von M80.

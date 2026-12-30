@@ -33,7 +33,7 @@ def skript(pfad, text):
 def test_varianten_und_hauptquellen(builder):
     assert [v for v, _ in builder.get_available_variants()] == VARIANTEN
     assert {v: builder.detect_main_source(v) for v in VARIANTEN} == {
-        'bc_a5120': 'bios', 'gide_a5120': 'bios', 'pc_1715': 'biop', 'pc_1715_870330': 'biop'}
+        'bc_a5120': 'bios', 'gide_a5120': 'bios', 'pc_1715': 'biop', 'bc_a5120_920615': 'biop'}
     assert builder.get_variant({'CONFIG_VARIANT_pc_1715': 'y', 'CONFIG_VARIANT_x': None}) == 'pc_1715'
 
 

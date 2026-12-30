@@ -54,6 +54,13 @@ Durch die automatisierte Erstellung und das Schreiben von bootfähigen Systemdis
 
 **Status:** Initiale Version – erste öffentliche Version mit grundlegender Build-Funktionalität.
 
+## Variante `bc_a5120_920615` (älterer CP/A-Stand für A5120)
+
+BIOS-Stand vom 15.06.1992, laut Startmeldung zuletzt von J. Felgentreu geändert. Grundlage ist CP/A von 1987, also ein älterer Stand
+als `bc_a5120` (25.09.1989); 1991/92 kamen eigene Anpassungen dazu. Es fehlen unter anderem die RAM-Floppys RAF und NANOS-RAF und der
+Warmstart mit `@CCP.COM`. Eine Systemkonfiguration im Menü gibt es nicht, Einstellungen stehen in `src/bc_a5120_920615/BIOP.MAC`.
+Bis Version 0.4.0 hieß die Variante irreführend `pc_1715_870330`; auf dem PC 1715 läuft sie nicht.
+
 ## Variante `gide_a5120` (GIDE-CP/A für A5120 / K8924)
 
 CP/A von Klaus Wilfling (Stand 31.07.2025) mit **fest im BIOS eingebautem GIDE-Treiber** (bis 8 Laufwerke zu 8 MB, Plattenformat nach

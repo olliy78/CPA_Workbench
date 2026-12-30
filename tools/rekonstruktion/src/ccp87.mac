@@ -1,5 +1,5 @@
 ;	CCP von CP/A fuer PC 1715, Stand 06.03.87
-;	Rekonstruierte Quelle fuer M80; ergibt prebuilt/pc_1715 und pc_1715_870330: ccp.erl
+;	Rekonstruierte Quelle fuer M80; ergibt prebuilt/pc_1715 und bc_a5120_920615: ccp.erl
 ;	Entstanden aus den Reassemblaten von V. Pohlers (2011/2014, AS-Assembler) und der
 ;	DRI-Quelle CP/M 2.2 (Februar 1980)
 ;	Pruefen: python3 tools/rekonstruktion/pruefen.py

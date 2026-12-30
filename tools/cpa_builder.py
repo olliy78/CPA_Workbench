@@ -92,7 +92,7 @@ class CPABuilder:
         'pc_1715': {'cpabas': os.path.join(REKO_DIR, 'cpbas17.mac'),
                     'ccp': os.path.join(REKO_DIR, 'ccp87.mac'),
                     'bdos': os.path.join(REKO_DIR, 'bdos86.mac')},
-        'pc_1715_870330': {'cpabas': os.path.join(REKO_DIR, 'cpbas51.mac'),
+        'bc_a5120_920615': {'cpabas': os.path.join(REKO_DIR, 'cpbas51.mac'),
                            'ccp': os.path.join(REKO_DIR, 'ccp87.mac'),
                            'bdos': os.path.join(REKO_DIR, 'bdos86.mac')},
     }

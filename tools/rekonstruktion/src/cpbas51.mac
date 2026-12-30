@@ -1,5 +1,5 @@
 ;	CPABAS (2nd Loader) fuer BC A5120
-;	Rekonstruierte Quelle fuer M80; ergibt prebuilt/bc_a5120 und pc_1715_870330: cpabas.erl
+;	Rekonstruierte Quelle fuer M80; ergibt prebuilt/bc_a5120 und bc_a5120_920615: cpabas.erl
 ;	Entstanden aus src/gide_a5120/cpabas.mac
 ;	Pruefen: python3 tools/rekonstruktion/pruefen.py
 ;
