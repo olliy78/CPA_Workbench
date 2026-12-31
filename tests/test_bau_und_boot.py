@@ -27,7 +27,7 @@ def disktool(projekt, *args):
 def test_bau(gebaut, variante):
     projekt, zeilen = gebaut(variante)
     build = projekt / 'ergebnis'
-    groesse = 819200 if variante.endswith('1715') else 813824
+    groesse = 819200 if variante.endswith(('1715', 'k8915')) else 813824
     assert (build / 'cpadisk.img').stat().st_size == groesse
     assert (build / 'cpadisk.hfe').read_bytes()[:8] in (b'HXCPICFE', b'HXCHFEV3')
     assert 10_000 < (build / '@os.com').stat().st_size < 20_000
@@ -195,15 +195,44 @@ def test_cpa_a5120_startet_von_der_gide_platte(projekt, warmstart):
     assert re.search(r'D: ZWEI +COM', zwei), zwei
 
 
-#: Variante → Maschine und Diskettenformat des Emulators
-MASCHINEN = {'bc_a5120': ('a5120', 'cpa780'), 'bc_a5120_920615': ('a5120', 'cpa780'),
-             'gide_a5120': ('a5120', 'cpa780'), 'cpa_a5120': ('a5120', 'cpa780'), 'pc_1715': ('pc1715', 'cpa800'),
-             'cpa_pc1715': ('pc1715', 'cpa800')}
+@pytest.mark.bau
+def test_bootkopf_des_k8915(gebaut):
+    """Kopf des ersten Sektors, wie ihn das Lade-ROM prüft, und dahinter vollständig @os.com."""
+    projekt, _ = gebaut('cpa_k8915')
+    boot = (projekt / 'ergebnis' / 'bootsec.bin').read_bytes()
+    system = (projekt / 'ergebnis' / '@os.com').read_bytes()
+    summe = 0xFFFF
+    for byte in boot[:14]:
+        summe ^= byte << 8
+        for _ in range(8):
+            summe = (summe << 1 ^ (0x1021 if summe & 0x8000 else 0)) & 0xFFFF
+    assert boot[14:16] == summe.to_bytes(2, 'big')
+    assert boot[0x20:0x22] == b'\0\0'                     # sonst sucht CP/A hier das Verzeichnis
+    assert boot[16 + 26:][:len(system)] == system
+    assert 16 + 26 + len(system) <= sum(boot[4:7]) * 1024
 
 
 @pytest.mark.boot
-@je_variante(MASCHINEN)
-def test_boot_und_ccp(gebaut, variante):
+@pytest.mark.parametrize('maschine', ['k8915', 'k8915-g2'])
+def test_k8915_tastatur_raf_und_monitor(projekt, maschine):
+    """Rücktaste, CAPS, Monitor (ALT1) und RAM-Floppy; Plätze der K7672-Matrix."""
+    schirme = starte_1715(projekt, 'cpa_k8915', {'monitor': 1, 'raf': 1}, 'pip m:=pip.com', 'dir m:',
+                          '|d|x|0x67|i|0x26|r| M:', maschine=maschine, ausbau={'raf': 'raf128'})
+    assert re.search(r'M: PIP +COM', schirme[2].upper().rsplit('>', 2)[-2])
+    # Bei CAPS ergibt die Taste R ein großes, Umschalt+M ein kleines Zeichen.
+    assert re.search(r'A>diR m:.*\nM: PIP +COM', schirme[3]), schirme[3]
+
+
+#: Variante → Maschine und Diskettenformat des Emulators
+MASCHINEN = {'bc_a5120': ('a5120', 'cpa780'), 'bc_a5120_920615': ('a5120', 'cpa780'),
+             'gide_a5120': ('a5120', 'cpa780'), 'cpa_a5120': ('a5120', 'cpa780'), 'pc_1715': ('pc1715', 'cpa800'),
+             'cpa_pc1715': ('pc1715', 'cpa800'), 'cpa_k8915': ('k8915', 'cpa800')}
+
+
+@pytest.mark.boot
+@pytest.mark.parametrize('variante, maschine', [*((v, m) for v, (m, _) in MASCHINEN.items()),
+                                                ('cpa_k8915', 'k8915-g2')])
+def test_boot_und_ccp(gebaut, variante, maschine):
     """Vom Kaltstart bis zu Befehlen, die CCP und BDOS wirklich arbeiten lassen."""
     projekt, _ = gebaut(variante)
     from conftest import PROJEKT
@@ -216,7 +245,7 @@ def test_boot_und_ccp(gebaut, variante):
     kopie = projekt / 'boot.hfe'
     kopie.write_bytes((projekt / 'ergebnis' / 'cpadisk.hfe').read_bytes())
     lauf = subprocess.run(
-        [python, PROJEKT / 'tests' / 'emulator_lauf.py', wurzel, *MASCHINEN[variante], kopie,
+        [python, PROJEKT / 'tests' / 'emulator_lauf.py', wurzel, maschine, MASCHINEN[variante][1], kopie,
          'dir @os.com', 'save 1 neu.com', 'dir neu.*', 'ren alt.com=neu.com', 'dir alt.*',
          'era alt.com', 'dir alt.*', 'gibtsnicht', 'user 3', 'dir'],
         capture_output=True, text=True, cwd=projekt, timeout=110)

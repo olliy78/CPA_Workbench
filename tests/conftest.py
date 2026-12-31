@@ -16,7 +16,7 @@ import pytest                                                # noqa: E402
 PROJEKT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(PROJEKT), str(PROJEKT / 'tools'), str(PROJEKT / 'packaging')]
 
-VARIANTEN = ['bc_a5120', 'bc_a5120_920615', 'cpa_a5120', 'cpa_pc1715', 'gide_a5120', 'pc_1715']
+VARIANTEN = ['bc_a5120', 'bc_a5120_920615', 'cpa_a5120', 'cpa_k8915', 'cpa_pc1715', 'gide_a5120', 'pc_1715']
 
 
 def kopiere_projekt(ziel):
@@ -32,7 +32,7 @@ def projekt(tmp_path):
 
 
 def bau_config(variante, **weitere):
-    typ = '800K' if variante.endswith('1715') else '780K'
+    typ = '800K' if variante.endswith('1715') else 'K8915' if variante.endswith('k8915') else '780K'
     return {f'CONFIG_VARIANT_{variante}': 'y', f'CONFIG_BUILD_DISKTYPE_{typ}': 'y', **weitere}
 
 

@@ -16,8 +16,8 @@
 | `test_builder.py` | schnell | Build-Engine ohne Bau: Werkzeugsuche, Schreibwege mit Ersatzprogrammen, Fehlertexte |
 | `test_oberflaeche.py` | schnell, `bau` | Hauptfenster ohne Bildschirm, bedient mit Maus und Tasten; Kürzel und Handbuch stimmen überein |
 | `test_regeln.py` | schnell, `bau` | Gesperrte Optionen, Abhängigkeiten, Schreibweisen; Korrektur der BIOS-Länge |
-| `test_kombinationen.py` | `kombi` | Jedes Paar zulässiger Optionen jeder Variante wird gebaut, gestartet und schreibt eine Datei. Die Liste entsteht aus der `Kconfig.system`. `gide_a5120` liest dabei auch von der Platte |
-| `test_bau_und_boot.py` | `bau`, `boot` | Echter Bau aller Varianten; Kaltstart im Emulator, dann `DIR`, `SAVE`, `REN`, `ERA`. PC 1715: Bootkopf, RAF als Laufwerk M:, Wechsel des Bildschirmformats |
+| `test_kombinationen.py` | `kombi` | Jedes Paar zulässiger Optionen jeder Variante wird gebaut, gestartet und schreibt eine Datei. Die Liste entsteht aus der `Kconfig.system`. Eine RAM-Floppy steckt im Emulator und wird beschrieben und gelesen, `gide_a5120` liest auch von der Platte |
+| `test_bau_und_boot.py` | `bau`, `boot` | Echter Bau aller Varianten; Kaltstart im Emulator, dann `DIR`, `SAVE`, `REN`, `ERA`. PC 1715: Bootkopf, RAF als Laufwerk M:, Wechsel des Bildschirmformats. K8915: beide Generationen, Ladekopf, Tastatur, RAF |
 | `test_paket.py` | schnell, `installer` | Update und Deinstallation ohne Datenverlust, Riegel vor dem Löschen, Paketinhalt |
 
 ## Regeln
@@ -35,7 +35,7 @@
 ## Was die Tests nicht abdecken
 
 - Echte Laufwerke und Greaseweazle-Hardware.
-- Funktion von Karten, die der Emulator nicht kennt (OSS, MKD256, NANOS, Speicherschutz, PIO-Drucker, EM256 am PC 1715): Das System startet ohne sie, mehr ist nicht belegt.
-- Das Farb-BWS von `gide_a5120`: Der Emulator zeigt es über eine K7024, also ohne Farbe und nur mit 80×24 Zeichen. Der Start von der GIDE-Platte.
+- Funktion von Karten, die der Emulator nicht kennt (Speicherschutz, PIO-Drucker, EM256 am PC 1715): Das System startet ohne sie, mehr ist nicht belegt.
+- Farben und das Format 64×32 der Farbkarte: Geprüft wird nur der Text bei 80×24 Zeichen.
 - Das Aussehen der Oberfläche; geprüft wird, was sie tut.
 - `readDiskUI`/`writeDiskUI` (Tkinter): Sie werden durch das k1520DiskTool abgelöst.

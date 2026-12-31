@@ -871,7 +871,7 @@ biosln	aset	biosln+60h
 ;	Interruptvektor
 ;	===============
 
-intvec	equ	0f700h	;Beginn des Interruptvektors (immer 100h-er Grenze)
+intvec	equ	rambyt-crtbfl-100h	;Beginn des Interruptvektors (immer 100h-er Grenze)
 
 ; Vom BIOS benutzte Interruptworte:
 intvsy	equ	0e0h		;immer benoetigt intvsy..intvsy+1fh
@@ -1384,7 +1384,11 @@ uc1i	equ	dumi
 	include BIOSDSKB
  IF disknb ne 0
 	include BIOSDSKT
-	include BIOSDSKP
+  IF cpu eq k2526
+	include BIOSDSKP	;Transfer durch die zweite CPU
+  ELSE
+	include BIOSWTP		;Transfer im /WAIT-Betrieb
+  ENDIF
  ENDIF
  IF hdsk
 	include BIOSHD
@@ -1432,7 +1436,11 @@ uc1i	equ	dumi
 	include BIOSTIMC
 	include BIOSCHDC
   IF disknb ne 0
+   IF cpu eq k2526
 	include BIOSDSKC
+   ELSE
+	include BIOSWTC
+   ENDIF
   ENDIF
   IF oss
 	include BIOSROSC

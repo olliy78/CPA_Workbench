@@ -244,6 +244,7 @@ choice
             source=setup.mac oss=0 em256=0 mkd256=0 raf=0 rna=0
     config SYSTEM_RAMDISK_OSS
         bool "OSS 062-8471, 48 KByte"
+        nicht_mit SYSTEM_WARMSTART_KALT "der Neustart nach jedem Programm löscht M:"
         help
             source=setup.mac oss=1 em256=0 mkd256=0 raf=0 rna=0
             Nach jedem Kaltstart leer.
@@ -265,7 +266,7 @@ choice
         bool "NANOS, bis 4 Karten zu 256 KByte"
         help
             source=setup.mac oss=0 em256=0 mkd256=0 raf=0 rna=1
-            Inhalt übersteht einen Reset. Ungetestet.
+            Inhalt übersteht einen Reset.
 endchoice
 
 choice

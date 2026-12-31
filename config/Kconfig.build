@@ -59,4 +59,9 @@ config BUILD_DISKTYPE_800K
     help
         Nur für den PC 1715.
 
+config BUILD_DISKTYPE_K8915
+    bool "780 kByte mit 2 System-Spuren für K8915"
+    help
+        Nur für den K8915.
+
 endchoice

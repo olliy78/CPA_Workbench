@@ -14,9 +14,13 @@ from test_bau_und_boot import MASCHINEN
 
 LAUFWERKE = {'10540': 'K5600.10', '10580': 'K5600.20', '11580': 'K5601', '00877': 'MF3200',
              '10877': 'MF6400', '0': 'none'}
-KARTEN = {'CONFIG_SYSTEM_RAMDISK_RAF': {'raf': 'raf128'}, 'CONFIG_SYSTEM_RAMDISK_EM256': {'em': 'em256'}}
-#: Die EM256 gibt es im Emulator nur am A5120.
-KARTEN_1715 = {'CONFIG_SYSTEM_RAMDISK_RAF': {'raf': 'raf128'}}
+KARTEN = {'CONFIG_SYSTEM_RAMDISK_RAF': {'raf': 'raf128'}, 'CONFIG_SYSTEM_RAMDISK_EM256': {'em': 'em256'},
+          'CONFIG_SYSTEM_RAMDISK_OSS': {'ramfloppy': 'oss'}, 'CONFIG_SYSTEM_RAMDISK_MKD256': {'ramfloppy': 'mkd256'}}
+#: Einzelteile des A5120, die eine Karte ersetzen
+TEILE = {'CONFIG_SYSTEM_FDC_K5120': {'afs': 'k5120'}, 'CONFIG_SYSTEM_CRT_DSY5': {'bildschirm': 'dsy5'},
+         'CONFIG_SYSTEM_CRT_BWSHP': {'bildschirm': 'bws'}}
+#: Diese Karten gibt es im Emulator nur am A5120.
+NUR_RAF = {'CONFIG_SYSTEM_RAMDISK_RAF': {'raf': 'raf128'}}
 
 
 @pytest.fixture(scope='session')
@@ -46,6 +50,14 @@ def laufwerke(config):
     return typen[:anzahl] + ['none'] * (4 - anzahl)
 
 
+def nanos(config):
+    """Der Emulator kennt NANOS-Karten nur mit Adressen in Schritten von 8."""
+    anzahl = next((n for n in range(1, 5) if config.get(f'CONFIG_SYSTEM_NANOS_{n}') == 'y'), 1)
+    tore = [int(config[f'CONFIG_SYSTEM_NANOS_ADR{i}'].rstrip('hH'), 16) for i in range(1, anzahl + 1)]
+    assert tore == [tore[0] + 8 * i for i in range(anzahl)]
+    return {'ramfloppy': f'nanos{anzahl}', 'ramfloppy_basis': tore[0]}
+
+
 def gide_platte(wurzel, ziel):
     """Formatierte Platte aus dem Emulator, je Testprozess eine Kopie; Nullen belegen keinen Platz."""
     quelle = os.path.join(wurzel, 'disks', 'a5120_cpa_gide', 'a5120_cpa_gide_platte_256M.img.gz')
@@ -71,9 +83,10 @@ def test_kombination(bauplatz, variante, nr):
     builder.build('diskimagehfe', config)
 
     protokoll = CPABuilder._ohne_steuerzeichen('\n'.join(zeilen)).split('[STEP 5]')[1]
-    ende, vektoren = (int(re.search(t + r'[ .]+(\w+)', protokoll).group(1), 16)
-                      for t in ('BIOS endet auf', 'Interruptsaeule beginnt auf'))
-    assert ende <= vektoren
+    # Längen ab BIOS-Anfang: Beim K8915 könnte das BIOS über 0FFFFH hinausreichen.
+    beginn, ende, vektoren = (int(re.search(t + r'[ .]+(\w+)', protokoll).group(1), 16)
+                              for t in ('BIOS beginnt auf', 'BIOS endet auf', 'Interruptsaeule beginnt auf'))
+    assert (ende - beginn) % 0x10000 <= (vektoren - beginn) % 0x10000
 
     emulator = CPABuilder(str(PROJEKT), log_callback=lambda _: None).find_disktool_app()
     if emulator is None:
@@ -81,18 +94,27 @@ def test_kombination(bauplatz, variante, nr):
     python, haupt = emulator
     wurzel = os.path.dirname(os.path.dirname(os.path.dirname(haupt)))
     ausbau = {'drive_types': laufwerke(config)}
-    karten = KARTEN_1715 if variante.endswith('1715') else KARTEN
+    karten = KARTEN if variante.endswith('a5120') or variante == 'bc_a5120_920615' else NUR_RAF
     for option, karte in karten.items():
         if config.get(option) == 'y':
             ausbau.update(karte)
+    if config.get('CONFIG_SYSTEM_RAMDISK_NANOS') == 'y':
+        ausbau.update(nanos(config))
+    ramdisk = any(k in ausbau for k in ('raf', 'em', 'ramfloppy'))
     maschine, format_ = MASCHINEN[variante]
+    if maschine == 'a5120':
+        ausbau['konfig'] = {k: w for option, teil in TEILE.items() if config.get(option) == 'y' for k, w in teil.items()}
+        if 'em' in ausbau:                              # der Emulator nimmt sie nur an einer Stelle an
+            ausbau['konfig']['em'] = ausbau.pop('em')
+    if maschine == 'k8915' and nr % 2:
+        maschine = 'k8915-g2'
     zeilen_schirm = 24
     if config.get('CONFIG_SYSTEM_BAB_1') == 'y':
         maschine, zeilen_schirm = 'pc1715-k7221', 16
     if config.get('CONFIG_SYSTEM_STATUSZEILE_TEXT') == 'y':
         zeilen_schirm += 1
     gide = next((n for n in range(1, 9) if config.get(f'CONFIG_SYSTEM_ANZGIDE_{n}') == 'y'), 0)
-    if variante == 'gide_a5120' or gide or config.get('CONFIG_SYSTEM_RTCGUNX') == 'y':
+    if gide or config.get('CONFIG_SYSTEM_RTCGUNX') == 'y':
         ausbau['gide'] = {'basis': int(config['CONFIG_SYSTEM_GIDEADR'].rstrip('h'), 16), 'rtc': True,
                           'abbild': gide_platte(wurzel, projekt.parent / 'platte.img')}
         gide = gide and ausbau['gide']['abbild'] is not None
@@ -102,14 +124,15 @@ def test_kombination(bauplatz, variante, nr):
     # Emulator nicht kennt, lassen sich in dieser Einstellung nur bis dahin prüfen.
     ohne_warmstart = (config.get('CONFIG_SYSTEM_WARMSTART_RAM') == 'y'
                       and not variante.startswith('cpa_')
-                      and not any(config.get(k) == 'y' for k in karten))
+                      and not ramdisk)
     lauf = subprocess.run(
         [python, PROJEKT / 'tests' / 'emulator_lauf.py',
          wurzel, maschine, format_,
          projekt / 'build' / 'cpadisk.hfe', 'save 1 neu.com', 'dir neu.*',
          # PIP endet mit einem Warmstart: der CCP wird überschrieben und neu geholt.
          *([] if ohne_warmstart else ['pip alt.com=neu.com', 'dir alt.*']),
-         *([f'dir {c}:'] if gide else []), 'era neu.com', 'dir neu.*'],
+         *([f'dir {c}:'] if gide else []),
+         *(['pip m:=pip.com[v]', 'dir m:'] if ramdisk else []), 'era neu.com', 'dir neu.*'],
         capture_output=True, text=True, cwd=projekt, timeout=110,
         env=dict(os.environ, CPA_EMU_AUSBAU=json.dumps(ausbau),
                  CPA_EMU_ZEILEN=str(zeilen_schirm)))
@@ -117,6 +140,10 @@ def test_kombination(bauplatz, variante, nr):
     # Nur die Ausgaben von DIR; nach einem Kaltstart steht dort kein früherer Prompt.
     schirme = [s.upper().rsplit('>', 2)[-2] for s in json.loads(lauf.stdout)[2:]]
     platte = schirme.pop(1 if ohne_warmstart else 3) if gide else ''
+    if ramdisk:
+        floppy = schirme.pop(-3)
+        assert re.search(r'M: .*PIP +COM', floppy), floppy
+        schirme.pop(-3)
     assert not gide or re.search(rf'{c}: @OS +COM', platte), platte
     schirme = schirme[::2]
     assert re.search(r'A: NEU +COM', schirme[0]), schirme[0]

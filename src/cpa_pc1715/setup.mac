@@ -18,6 +18,8 @@ crt	equ	b1715
 ramkb	equ	64	;RAM-Groesse in Kilobytes
 ;			 Bildschirmpuffer am Ende!
 sysctc	equ	08h	;System-CTC, Kanal 0
+tim1sw	equ	1	;=0: 1-s-Takt aus CTC-Kanal 3 hinter Kanal 2 (Kaskade)
+			;=1: 1-s-Takt gezaehlt aus dem 25-ms-Takt (Kanal 3)
 
 ;------------------------------------------------------------
 ;	Bildschirmpuffer

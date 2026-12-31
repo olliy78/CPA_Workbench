@@ -1,0 +1,606 @@
+;****************************************************
+;	Tastatur K7672 am K8915 (SIO 2, Kanal B der ATS)
+; Nach dem Treiber des PC 1715 vom 15.04.88
+;
+; Die Tastatur laeuft wie unter SCPX im DCP-Betrieb: Sie sendet die Tasten-
+; nummern des PC/XT, beim Loslassen mit Bit 7 = 1. Nur so sind alle Funktions-
+; und Kursortasten unterscheidbar. Kursor- und Sondertasten kommen als Umschalt-
+; oder Strg-Taste mit einer Taste des Ziffernblocks, das sind bis zu vier
+; Zeichen hintereinander. Deshalb wird im Interrupt empfangen, der 25-ms-Takt
+; allein waere zu langsam. Das Umkodieren macht dieser Treiber.
+;****************************************************
+
+ if1
+
+; Warmstart-Initialisierung Tastatur
+;===================================
+kbdwarm	MACRO
+	ld	a,(lampbf)
+	and	(1 shl lmphcp)+(1 shl lmpb2r)+(1 shl lmpb2b)
+	ld	(lampbf),a	;ruecksetzen Lampen
+
+	ld	hl,kbdsts	;Standard-Stringtabelle wiederherstellen
+	ld	(kbdsst),hl
+	ENDM
+
+ endif	;if1
+
+; Tastatur-Status
+;================
+kbdst:
+; vor Pufferabfrage anstehende Zeichen lesen (falls Interrupt gesperrt)
+	di			;parallele Abfrage im Interrupt verhindern
+	call	kbdsti		;interner Aufruf
+	ei
+ IF stpvar or monitor
+	jp	chksp		;Test auf Spezialfunktionen
+ ELSE
+	ret
+ ENDIF
+
+; Zeichen der Tastatur da
+;------------------------
+ivkbd	equ	intvsy+0ch	;Interruptvektor
+kbdint:	ld	(intsp),sp
+	ld	sp,intstk
+	push	af
+	push	hl
+	push	de
+	push	bc
+	call	kbdsti
+	jp	intrbc
+
+kbdsti:				;kbdst-Aufruf intern
+kbdstz:	call	kbdst1		;Taste neu gedrueckt ? 
+	jr	z,kbdsnt	;nein
+	call	kbdrdt		;Taste in Puffer ablegen
+ IF stpvar
+ ELSE
+	ld	hl,synflg
+	bit	stoprq,(hl)	;STOP-Request?
+	res	stoprq,(hl)
+	jr	z,kbdstz	;nein
+	call	kbdbcl		;Puffer leeren
+kbdstw:	call	kbdst1		;auf naechsten Tastendruck warten
+	jr	z,kbdstw
+ ENDIF
+	jr	kbdstz		;auf neuen Tastendruck testen
+kbdsnt:	call	kbdout		;evtl. Zeichen an Tastatur
+
+	ld	a,(0ffffh)	;erstes Pufferzeichen
+crtm32	equ	$-2		;wird vom Kaltstart modifiziert
+	or	a		;Puffer leer?
+	ret	z		;ja
+	ld	a,0ffh
+	ret
+
+;------------------------------------------------------------
+
+
+; Taste umkodieren und im Puffer ablegen
+;=======================================
+; Achtung!! Dieses UP wird aus Interruptroutine aufgerufen
+kbdrdt:	call	kbdrch		;Zeichen lesen und auf virtuellen Tastaturcode
+
+ IF stpvar
+	ld	hl,synflg
+	bit	phyact,(hl)	;Taste physisch in Puffer?
+	jp	nz,kbdput	;ja, direkt ablegen
+ ENDIF
+ IF costu
+	ld	hl,costrt+1
+	call	costr		;Nutzerstring?
+	jr	nz,kbdco	;ja
+ ENDIF
+	ld	hl,(kbdsst)	;Adresse der Standard-Stringtabelle
+	call	costr		;Standardstring?
+	jr	z,kbdnco	;nein
+kbdco:	dec	e		;String der Laenge 0?
+	ret	z		;ja, zu ignorierende Taste
+	dec	e		;String exakt ein Zeichen lang?
+	jp	nz,kbdco1	;nein, kann keine Sondertaste sein
+	ld	a,(hl)		;holen erstes Stringzeichen
+kbdnco:	ld	hl,synflg
+
+; Auswertung Sondertasten, die nicht im Puffer abgelegt werden
+;-------------------------------------------------------------
+
+	cp	stpc		;STOP ?
+	jr	nz,kbdnst
+	set	stoprq,(hl)	;Stop-Request vermerken
+	jp	kbdbcl		;Tastatur-Puffer leeren
+kbdnst:
+ IF stpvar
+ IF chdvar
+	cp	SyLc		;Drucker Synchronisieren?
+	jr	nz,kbdnsy	;nein
+	set	synlrq,(hl)	;sonst vermerken
+	ret
+kbdnsy:
+	cp	HrLc		;Hardcopy ein/aus ?
+	jr	nz,kbdnhc
+	ld	hl,conol
+	ld	a,(hl)
+	xor	0cdh xor 0c3h	;CALL aus JP u.umgekehrt
+	ld	(hl),a
+	ld	a,1 shl lmphcp	;Hardcopy-Lampe
+	jp	kbdslm
+kbdnhc:
+ ENDIF
+ ENDIF	;stpvar
+
+ IF monitor
+	cp	Monc		;Monitor-Taste ?
+	jr	nz,kbdnmn
+	bit	monact,(hl)	;Monitor aktiv ?
+	jr	nz,kbdmo2	;ja
+	set	monrq,(hl)	;Vermerken Monitor-Request
+	jp	kbdbcl		;Tastatur-Puffer leeren
+kbdmo2:	ld	a,0dh		;sonst CR substituieren
+	jr	kbdput
+kbdnmn:
+ ENDIF
+
+	or	a		;Taste zu ignorieren?
+	ret	m		;ja
+
+; Zeichen im Puffer ablegen
+;--------------------------
+; A und F bleiben erhalten!
+
+kbdput:	ld	hl,0ffffh	;Pufferadresse
+crtm35	equ	$-2
+	ld	bc,kbdbl	;Pufferlaenge
+	push	af		;A, F retten
+	xor	a		;Pufferende-Kennzeichen
+	cpir
+	jr	nz,kbdpt1	;Puffer voll
+	ld	(hl),a		;neues Pufferende anzeigen
+	pop	af		;A, F regenerieren
+	dec	hl
+	ld	(hl),a		;Zeichen puffern
+	ret
+kbdpt1:	call	crtclk		;Puffer voll anzeigen
+	pop	af		;A, F regenerieren
+	ret
+
+; Ablegen String im Puffer
+;-------------------------
+; i E Stringlaenge -1
+; i HL Stringanfang
+kbdco1:	inc	e
+kbdco2:	push	hl
+	push	de
+	ld	a,(hl)
+	call	kbdput		;in Puffer
+	pop	de
+	pop	hl
+	inc	hl
+	dec	e
+	jr	nz,kbdco2	;wenn String noch nicht fertig
+	ret
+
+
+; Rest des Konsolpuffers streichen
+;---------------------------------
+kbdbcl:	xor	a
+	ld	(0ffffh),a
+crtm36	equ	$-2
+	ret
+
+; Holen naechstes Tastaturzeichen mit Warten
+;===========================================
+
+kbdwin: call	kbdst		;Zeichen da?
+	jr	z,kbdwin	;nein
+
+kbdi:	ld	de,0ffffh
+crtm33	equ	$-2
+	ld	a,(de)		;1.Zeichen lesen
+	or	a		;Puffer leer ?
+	jr	z,kbdwin	;ja: warten 
+	ld	hl,0ffffh+1	;Puffer umspeichern
+crtm34	equ	$-2
+	ld	bc,kbdbl	;einschl.(00h am Ende
+	ldir			;parall. Tastatur-Interrupt
+				;stoert nicht, da alles umgesp.
+	ret
+
+;-------------------------------------------------------------
+
+; Test, ob Taste (neu) gedrueckt
+;===============================
+; Verfolgt nebenbei Umschalt-, Strg- und Feststelltaste
+; o AF	=00 und Z=1	keine Taste
+;	=FF und Z=0	es ist eine Taste gedrueckt
+kbdst1:	in	a,(kbdscs)
+	and	1		;Zeichen im Empf.puffer?
+	ret	z		;nein, A=00, ret z
+	ld	a,1
+	out	(kbdscs),a
+	in	a,(kbdscs)
+	and	70h		;Empfangsfehler, Zeichen verloren?
+	in	a,(kbdsci)
+	jr	z,kbdst2	;nein
+	ld	a,30h		;Fehler ruecksetzen
+	out	(kbdscs),a
+	ld	hl,kbdmod	;das Loslassen von Umschalt oder Strg koennte
+	ld	a,(hl)		;verloren sein: sonst klemmt die Taste
+	and	1 shl kbmcap
+	ld	(hl),a
+	jr	kbdst1
+
+kbdst2:	ld	c,a
+	and	7fh		;Tastennummer
+	ld	hl,kbdmod
+	ld	b,1 shl kbmctl
+	cp	1dh		;Strg?
+	jr	z,kbdst4
+	ld	b,1 shl kbmshf
+	cp	2ah		;Umschalt links?
+	jr	z,kbdst4
+	cp	36h		;Umschalt rechts?
+	jr	z,kbdst4
+	ld	b,1 shl kbmcph
+	cp	3ah		;Feststelltaste?
+	jr	nz,kbdst5
+	bit	7,c
+	jr	nz,kbdst4	;losgelassen
+	bit	kbmcph,(hl)	;Wiederholung der Taste?
+	jr	nz,kbdst1	;ja
+	ld	a,(hl)
+	xor	1 shl kbmcap	;umschalten
+	ld	(hl),a
+kbdst4:	ld	a,b
+	or	(hl)		;gedrueckt
+	bit	7,c
+	jr	z,kbdst6
+	xor	b		;losgelassen
+kbdst6:	ld	(hl),a
+	jr	kbdst1
+
+kbdst5:	bit	7,c		;Taste losgelassen?
+	jr	nz,kbdst1	;ja
+	or	a		;Taste CL (nur Klick ein/aus)?
+	jr	z,kbdst1
+	cp	7eh		;GRAPH?
+	jr	nz,kbdst7
+	ld	hl,kbdgra	;Grafikbetrieb wieder abschalten
+	ld	(kbdosp),hl
+	jr	kbdst1
+kbdst7:	ld	(kbdlch),a	;Taste fuer Auswertung merken
+	xor	a
+	dec	a		;A=ff, ret nz
+	ret
+
+kbdmod:	db	0		;Zustand der Umschalttasten
+kbmshf	equ	0		;Umschalt
+kbmctl	equ	1		;Strg
+kbmcap	equ	2		;Feststeller an
+kbmcph	equ	3		;Feststelltaste gedrueckt
+
+; Zeichen an Tastatur senden
+;===========================
+; Je Aufruf hoechstens eines, ohne Warten; wird aus Interruptroutine gerufen
+kbdout:	ld	hl,0
+kbdosp	equ	$-2		;Rest der Zeichenfolge
+	ld	a,h
+	or	l
+	jr	z,kbdou2	;nichts zu senden
+	in	a,(kbdscs)
+	and	4		;Sendepuffer leer?
+	ret	z		;nein
+	ld	a,(hl)
+	out	(kbdsci),a
+	inc	hl
+	ld	a,(hl)
+	or	a		;Ende?
+	jr	nz,kbdou1	;nein
+	ld	h,a
+	ld	l,a
+kbdou1:	ld	(kbdosp),hl
+	ret
+; Lampe CAPS nachfuehren
+kbdou2:	ld	a,(kbdmod)
+	and	1 shl kbmcap
+	ld	hl,kbdlcp
+	cp	(hl)
+	ret	z		;Lampe stimmt
+	ld	(hl),a
+	ld	hl,kbdcaa
+	or	a
+	jr	z,kbdou1
+	ld	hl,kbdcae
+	jr	kbdou1
+
+kbdlcp:	db	0		;Zustand der Lampe
+kbdcae:	db	1bh,'[?11h',0
+kbdcaa:	db	1bh,'[?11l',0
+kbdgra:	db	1bh,'[?18l',0
+
+;-------------------------------------------------------------
+
+; Taste umkodieren: aus Tastennummer und Umschalttasten wird das Zeichen
+; oder ein virtueller Tastencode (>=80h)
+;=======================================================================
+kbdrch:	ld	a,0		;letzte Taste
+kbdlch	equ	$-1
+	ld	c,a
+	ld	a,(kbdmod)
+	ld	b,a
+	ld	a,c
+	cp	79h
+	jr	c,kbdrc1
+	sub	79h-54h		;79h..7dh hinter 53h
+kbdrc1:	cp	kbdcpl+1
+	jr	nc,kbdrcx	;unbekannt
+	ld	e,a
+	ld	d,0
+	ld	hl,kbdcpt-1
+	bit	kbmshf,b
+	jr	z,kbdrc2
+	ld	hl,kbdcps-1
+kbdrc2:	add	hl,de
+	ld	a,(hl)
+	bit	kbmcap,b	;Feststeller?
+	jr	z,kbdrc3	;nein
+	ld	e,a
+	and	5fh
+	cp	'A'
+	jr	c,kbdrc4
+	cp	'Z'+1
+	jr	nc,kbdrc4
+	ld	a,e
+	or	a		;virtuelle Codes nicht
+	jp	m,kbdrc3
+	xor	20h		;nur Buchstaben gross <-> klein
+	jr	kbdrc3
+kbdrc4:	ld	a,e
+kbdrc3:	bit	kbmctl,b	;Strg?
+	ret	z		;nein
+	ld	b,a
+	ld	a,c
+	ld	c,13h		;Taste ^S
+	cp	45h
+	jr	z,kbdrc5
+	ld	c,pfec		;ALT1: Monitor
+	cp	38h
+	jr	z,kbdrc5
+	ld	c,1eh
+	cp	29h		;'#^'
+	jr	z,kbdrc5
+	ld	c,1fh
+	cp	35h		;'-_'
+	jr	z,kbdrc5
+	ld	a,b
+	or	a
+	jp	m,kbdrc6	;Sondertaste
+	cp	40h
+	ret	c		;ohne Entsprechung
+	and	1fh
+	ret
+kbdrc6:	and	0bfh		;Sondertaste mit Strg
+	ret
+kbdrcx:	ld	c,cign
+kbdrc5:	ld	a,c
+	ret
+
+; Suchen, ob Taste (A) umzukodieren entspr. Stringtab ab (HL)
+; ret z:	nicht gefunden, A unveraendert
+; ret nz:	gefunden, A unveraendert
+;		E Stringlaenge+1
+;		HL Stringanfang (nur gueltig falls E>1!)
+costr:	ld	d,0
+costr0:	ld	c,(hl)		;Tastencode o. Tabende
+	inc	c		;Tabende?
+	ret	z		;ja, nicht gefunden
+	inc	hl
+	ld	e,(hl)		;Stringlaenge
+	inc	e		;+1
+	dec	c		;Tastencode wiederherstellen
+	cp	c		;Zeichen umkodieren?
+	jr	z,costr1	;ja
+	add	hl,de		;String uebergehen
+	jr	costr0
+costr1:
+	inc	hl
+	inc	d		;ret nz
+	ret
+
+ IF costu
+; Eintrag Taste (A) in Stringtab ab (HL)+1
+; ret po:	Tabelle voll
+; ret pe:	ok, costda-Aufruf vorbereitet
+costdf:	ld	e,a
+	ld	c,(hl)		;Laenge Stringtab -1
+	inc	hl
+	xor	a
+	ld	b,a
+	dec	a		;Endezeichen fuer Tab
+	cpir			;suchen Tab-Ende, BC:=Restlng
+	ret	po		;bc=0, Tab. voll
+	dec	hl		;auf Tastencode
+	ld	(hl),e		;ablegen
+	inc	hl		;auf Stringlaenge
+	ld	(hl),b		;Stringlaenge :=0
+	ld	(costdl),hl	;^Stringlaenge merken
+	jr	costdn
+
+; Verlaengern aktuell definierten String um Zeichen (A)
+; ret z:	kein Platz
+; ret nz:	ok
+costda:	ld	c,0		;c:=Restlaenge+1
+costdr	equ	$-1
+	dec	c		;noch Platz?
+	ret	z		;nein
+	ld	hl,0		;^Stringlaenge
+costdl	equ	$-2
+	inc	(hl)		;Stringlaenge +1
+	ld	hl,0		;^Tabende
+costdp	equ	$-2
+	ld	(hl),a		;Stringzeichen dorthin
+costdn:	inc	hl
+	ld	(hl),0ffh	;neues Tabende
+	ld	(costdp),hl	;merken
+	ld	a,c		;max. (restliche) Stringlaenge
+	ld	(costdr),a	;merken
+	ret			;ret nz / ret pe 
+ ENDIF
+
+; Tastatur-Lampe umschalten
+;==========================
+kbdslm:	ld	hl,lampbf
+	xor	(hl)		;Lampe ein/aus
+	ld	(hl),a
+
+; Tastatur-Lampen
+;================
+; Achtung! Diese Routine wird auch aus Interrupt-Routine
+; aufgerufen (EI/DI darf hier nicht auftreten!!)
+; Fuer Fehler, Hardcopy usw. hat die K7672 keine Lampen. Statt der Fehler-
+; lampe ertoent ihr Summer.
+lampen:	ld	a,(lampbf)
+	and	1 shl lmperr
+	ld	hl,kbdlbl
+	cp	(hl)
+	ret	z		;unveraendert
+	ld	(hl),a
+	or	a
+	ret	z		;aus
+	ld	a,07h
+	out	(kbdsci),a
+	ret
+kbdlbl:	db	0
+
+; virtuelle Tastencodes (unabhaengig vom Tastaturtyp)
+;====================================================
+; Beim Betaetigen zusammen mit Strg wird Bit 6 geloescht (80h..bfh)
+
+; Kursortasten
+;-------------
+kcurwl	equ	0c1h
+kcurup	equ	0c2h
+kcurwr	equ	0c3h
+kcurlf	equ	0c4h
+kcurpu	equ	0c5h
+kcurri	equ	0c6h
+kcurpd	equ	0c7h
+kcurdw	equ	0c8h
+
+; Sondertasten
+;-------------
+spcce	equ	0cch		;CE
+spcins	equ	0cdh		;INS
+spcdel	equ	0c0h		;DEL
+
+; Bei Einfuehrung neuer Sonderzeichen zwischen Sel0..Sel3 muss
+; Test auf Sel0..3 zuletzt erfolgen, da diese als Gruppe
+; getestet werden, aber nicht dicht liegen!
+Sel0	equ	0d1h;!!hintere!!	;LED 0 bei SEL 0
+Sel1	equ	0d2h;!!Tetrade!!	;LED 1 bei SEL 1
+Sel2	equ	0d4h;!!=2**LED!!	;LED 2 bei SEL 2
+Sel3	equ	0d8h;!!	      !!	;LED 3 bei SEL 3
+
+SyLc	equ	0d9h			; Synch. List
+HrLc	equ	0dah			; Hardcopy
+Monc	equ	0dbh			; BIOS-Monitor
+z00c	equ	0dch			; "00" im Ziffernblock
+z000	equ	0ddh			; "000" im Ziffernblock
+stpc	equ	0deh			; allg. STOP
+ctlc	equ	0dfh			; Control (-Ersatz)
+
+; Funktionstasten
+;----------------
+pf0c	equ	0e0h			;PF0 bzw. S0
+pf1c	equ	0e1h			;PF1...
+pf2c	equ	0e2h
+pf3c	equ	0e3h
+pf4c	equ	0e4h
+pf5c	equ	0e5h
+pf6c	equ	0e6h
+pf7c	equ	0e7h
+pf8c	equ	0e8h
+pf9c	equ	0e9h
+;***die folgenden 3 Funktionstasten ex nicht bei allen
+; Tastaturen, koennten aber durch andere Tasten ersetzt werden!
+pfac	equ	0eah
+pfbc	equ	0ebh
+pfcc	equ	0ech
+;***die folgenden 3 Funktionstasten ex. nicht bei A51xx:
+pfdc	equ	0edh
+pfec	equ	0eeh
+pffc	equ	0efh
+
+;rechter Ziffernblock
+;--------------------
+zbl0	equ	0f0h
+zbl1	equ	0f1h
+zbl2	equ	0f2h
+zbl3	equ	0f3h
+zbl4	equ	0f4h
+zbl5	equ	0f5h
+zbl6	equ	0f6h
+zbl7	equ	0f7h
+zbl8	equ	0f8h
+zbl9	equ	0f9h
+zbl00	equ	z00c
+zbl000	equ	z000
+zblkom	equ	0fah		;Komma im Ziffernblock
+zblmin	equ	0fbh		;Minus im Ziffernblock
+	;Enter im Ziffernblock siehe "pf0c"
+
+; zu ignorierende Tasten
+;-----------------------
+cign	equ	0ffh			;Taste ignorieren
+
+kbdcpb	equ	lmpsl0
+
+; Tastentabellen, Index ist die Tastennummer 01h..53h, dahinter 79h..7dh
+;=======================================================================
+; Beschriftung ohne Umlaute, wie auf den Tasten links (] \ [ statt U O A Umlaut)
+
+; ohne Umschalttaste
+kbdcpt:	db	1bh,'1234567890~',27h,7fh	;01-0E ESC ... Ruecktaste
+	db	09h,'qwertzuiop]+',0dh		;0F-1C TAB ... RETURN
+	db	cign,'asdfghjkl\[#'		;1D-29 Strg ...
+	db	cign,'<yxcvbnm,.-',cign		;2A-36 Umschalt ... Umschalt
+	db	'*',pf0c,' ',cign		;37-3A * ALT Leertaste CAPS
+	db	pf1c,pf2c,pf3c,pf4c,pf5c	;3B-3F
+	db	pf6c,pf7c,pf8c,pf9c,pfac	;40-44
+	db	03h,pffc			;45-46 RESET BREAK
+	db	zbl7,zbl8,zbl9,'-'		;47-4A Ziffernblock
+	db	zbl4,zbl5,zbl6,'+'		;4B-4E
+	db	zbl1,zbl2,zbl3,zbl0,'.'		;4F-53
+	db	spcce,'/=',0dh,','		;79-7D CE / = ENTER ,
+kbdcpl	equ	$-kbdcpt
+
+; mit Umschalttaste; Kursor- und Sondertasten sendet die Tastatur so
+kbdcps:	db	1bh,'!"@$%&/()=?`',7fh		;01-0E
+	db	kcurwl,'QWERTZUIOP}*',0dh	;0F-1C Tabulator zurueck ...
+	db	cign,'ASDFGHJKL|{^'		;1D-29
+	db	cign,'>YXCVBNM;:_',cign		;2A-36
+	db	zblmin,pf0c,' ',cign		;37-3A CLEAR (Prt Sc): Hardcopy
+	db	pf1c,pf2c,pf3c,pf4c,pf5c	;3B-3F
+	db	pf6c,pf7c,pf8c,pf9c,pfac	;40-44
+	db	03h,pffc			;45-46
+	db	kcurpu,kcurup,pfbc,'-'		;47-4A PA3 auf PF11
+	db	kcurlf,zbl5,kcurri,'+'		;4B-4E links rechts
+	db	kcurpd,kcurdw,pfcc,spcins,spcdel ;4F-53 PA1 ab PF12 MOD2 DEL
+	db	spcce,'/=',0dh,','		;79-7D
+	if	$-kbdcps ne kbdcpl
+	.printx * Tastentabellen verschieden lang
+	error
+	endif
+
+; String-Umkodierungstabellen
+;============================
+
+; Standardstrings:
+
+kbdsts:	costs
+	db	0ffh		;Tab.ende
+
+ IF costu
+; Nutzerstrings liegen direkt vor Interruptvektoren
+;==================================================
+ ENDIF

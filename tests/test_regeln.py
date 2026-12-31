@@ -134,7 +134,8 @@ NANOS = {'RAMDISK_NONE': None, 'RAMDISK_OSS': None, 'RAMDISK_NANOS': 'y', 'NANOS
     ('cpa_a5120', {'SERIAL_IOBTTY': '00007', 'SERIAL_IOBLPT': '00008'}, 'gehen nicht zusammen'),
     ('cpa_a5120', {'SERIAL_IOBUC1': '01812'}, 'Typ 2'),
     ('cpa_a5120', {'MONITOR': 'y', 'STOP_FUNCTION': None}, None),
-    ('cpa_a5120', {'WARMSTART_KOPIE': None, 'WARMSTART_KALT': 'y'}, None),
+    ('cpa_a5120', {'WARMSTART_KOPIE': None, 'WARMSTART_KALT': 'y'}, 'löscht M:'),        # Vorgabe ist OSS
+    ('cpa_a5120', {'WARMSTART_KOPIE': None, 'WARMSTART_KALT': 'y', 'RAMDISK_OSS': None, 'RAMDISK_NONE': 'y'}, None),
     ('bc_a5120_920615', {'SERIAL_IOBTTY': '00006'}, 'möglich sind 0, 1 und 5'),
     ('bc_a5120_920615', {'SERIAL_IOBTTY': '00005'}, None),
     ('bc_a5120_920615', {'SERIAL_IOBUC1': '01813'}, 'möglich sind 0 und 1'),
@@ -162,6 +163,9 @@ NANOS = {'RAMDISK_NONE': None, 'RAMDISK_OSS': None, 'RAMDISK_NANOS': 'y', 'NANOS
     ('cpa_a5120', {'ANZGIDE_0': None, 'ANZGIDE_8': 'y', **NANOS, 'NANOS_3': 'y'}, 'NANOS-Karte 3'),
     ('cpa_a5120', {'ANZGIDE_0': None, 'ANZGIDE_8': 'y', **NANOS, 'NANOS_2': 'y'}, None),
     ('cpa_a5120', {**NANOS, 'NANOS_3': 'y'}, None),
+    ('cpa_k8915', {'SERIAL_IOBUC1': '01811', 'SERIAL_UC1DAT': '40h', 'SERIAL_UC1STA': '41h'}, None),
+    ('cpa_k8915', {'SERIAL_IOBUC1': '01811', 'SERIAL_UC1DAT': '50h', 'SERIAL_UC1STA': '41h'}, 'Tastatur'),
+    ('cpa_k8915', {'SERIAL_IOBTTY': '00005'}, 'möglich sind'),
 ])
 def test_regeln_der_anderen_varianten(kconfig, grund, werte, teil):
     vergleiche(kconfig, grund, werte, teil)

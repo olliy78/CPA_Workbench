@@ -9,7 +9,9 @@ CPA_EMU_UHR: Antwort auf die erste Frage nach der Uhrzeit: "ESC" oder "WARTEN" (
 
 <image.hfe> "-": ohne Diskette, das System startet von der GIDE-Platte und meldet sich mit C>.
 <befehl> "programm|antwort|antwort": die Antworten folgen im Abstand von 12 s; ein einzelnes
-    Zeichen ohne ENTER.
+    Zeichen ohne ENTER, „0x67“ die Taste an diesem Platz der Tastaturmatrix (K7672).
+
+K8915: Das Lade-ROM wartet nach dem Selbsttest auf ENTER.
 
 Ausgabe: JSON-Liste, je Befehl der Bildschirmtext danach (Eintrag 0: nach dem Start).
 """
@@ -84,6 +86,13 @@ e = K1520Emulator(machine=maschine, **json.loads(os.environ.get('CPA_EMU_AUSBAU'
 if image != '-' and not e.mount_disk(0, image, format_, False):
     sys.exit(e.last_error())
 e.power_on()
+if maschine.startswith('k8915'):
+    bis(80_000_000, 'Disk on A: ready')
+    for _ in range(20):                                 # die Tastatur ist nicht sofort empfangsbereit
+        druecke(EINGABE)
+        e.run(3_000_000)
+        if '<ENTER' not in schirm():
+            break
 # Der kleine Bildschirm zeigt im falschen Format nur den Anfang der Startmeldung, dort fehlt „HH:MM“.
 prompt = 'C>' if image == '-' else 'A>'
 frage = 'Uhrzeit' if 'CPA_EMU_UHR' in os.environ else 'HH:MM'
@@ -105,7 +114,10 @@ for befehl in befehle:
     tippe(programm)
     e.run(30_000_000)
     for antwort in antworten:
-        druecke(ord(antwort)) if len(antwort) == 1 else tippe(antwort)
+        if antwort.startswith('0x'):
+            druecke(0x03000000 | int(antwort, 16))      # TASTE_BASE, app/ui/keyboard_k7672.py
+        else:
+            druecke(ord(antwort)) if len(antwort) == 1 else tippe(antwort)
         e.run(30_000_000)
     bis_eingabe()
     schirme.append(schirm())

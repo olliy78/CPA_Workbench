@@ -1,6 +1,6 @@
 ;**************************************************************
-; physischer Floppytreiber fuer PC 1715
-;  (und bis auf invertiertes Signal MKE auch fuer AMF 5120/21/22)
+; physischer Floppytreiber ohne zweite CPU: die Datenports halten die
+; CPU per /WAIT an, bis das naechste Byte da ist (PC 1715, K8915)
 ; Autor: W. Dames
 ; Version: 29.03.88
 ; Aenderungen:
@@ -212,6 +212,7 @@ spi4: 	in	a,(flcobd)	; auf Marke warten
 	jr	nz,spi5		;Marke ist da
  ELSE
 	jr	z,spi5		;Marke ist da
+mkepol	equ	$-2		;K5122: Kaltstart stellt evtl. "jr nz"
  ENDIF
 	djnz	spi4
 	jr	dioign		; Datenmarke nicht gefunden

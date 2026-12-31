@@ -28,7 +28,7 @@ Regeln:
 1. **A5120 aufteilen** – erledigt. Der Stand `4ae2f1d` ergibt in 71 Konfigurationen dieselbe `@os.com` wie `bc_a5120`.
 2. **Fehler im Kern beheben** – erledigt bis auf die unten genannten Reste.
 3. **PC 1715** – erledigt als `cpa_pc1715`. Maßstab sind die Tests im Emulator, nicht die Bytegleichheit.
-4. **K8915**, zuerst V3, dann Generation 2.
+4. **K8915**, V3 und Generation 2 – erledigt als `cpa_k8915`; dieselbe Diskette läuft auf beiden.
 5. **PRG 710-1**, dann **PRG 710**.
 6. **GIDE**, Uhrenbaustein und Farbbildschirm als zuschaltbare Zusätze für den A5120 – erledigt (vor Punkt 4 und 5 gezogen).
 
@@ -38,7 +38,7 @@ Regeln:
 |---|---|---|
 | Kern, Druckertreiber, RAM-Floppys, `dskt` | `bc_a5120` | `dskt` enthält die Zweige für den PC 1715 schon |
 | Floppy im DMA-Betrieb mit zweiter CPU (`dskp`, `dskc`) | `bc_a5120` | nur K2526 mit K5120/K5122 |
-| Floppy ohne zweite CPU (`/WAIT`) | `pc_1715`, `biopdskp.mac`, `biopdskc.mac` | liegt in `src/cpa_pc1715`; Vorlage auch für K8915 und PRG; laut Kopf der Datei auf der AMF-Karte bis auf das umgekehrte Signal MKE gleich |
+| Floppy ohne zweite CPU (`/WAIT`) | `pc_1715`, `biopdskp.mac`, `biopdskc.mac` | jetzt `src/_cpa/floppy/bioswtp.mac`, `bioswtc.mac`, für PC 1715 und K8915; die K5122 gibt es mit beiden Polaritäten des Signals MKE, der Kaltstart erkennt sie am Ruhepegel |
 | Bildschirm und Tastatur PC 1715 (`crt`, `crtc`, `kbd`, `kbdc`) | `pc_1715` | eigene Dateien in `src/cpa_pc1715`, zu verschieden für Zweige |
 | Statuszeile, Uhr, Bildschirmwechsel, Lampen | `bc_a5120` | die Zweige `cpu eq c1715` waren im Kern schon vorhanden |
 | GIDE (`gide`, `gipb`), Farbe (`bw2`, `bw2c`), RTC 72421 | `gide_a5120` | Schalter `anzgide`, `rtcgun`, `crt=bwshp`; Unterschiede siehe unten |
@@ -60,13 +60,13 @@ Angaben zu K8915 und PRG aus den Entwürfen 16, 20 und 24 des Emulators.
 
 Folgen für den Entwurf:
 
-- **K8915:** Im Betrieb ist überall RAM (A8H = 87H), der Bildspeicher ist nur bei ausgeblendetem unteren RAM sichtbar (06H). `crton`
+- **K8915:** Im Betrieb ist überall RAM (A8H = 8FH), der Bildspeicher ist nur bei ausgeblendetem unteren RAM sichtbar (06H). `crton`
   und `crtoff` schalten also um. Solange der Schirm eingeblendet ist, fehlen 0000H–3FFFH: kein Stack und keine Nutzerdaten dort.
-  V3 und Generation 2 verhalten sich dabei gleich, ein gemeinsames `setup.mac` dürfte reichen.
+  V3 und Generation 2 verhalten sich dabei gleich, ein gemeinsames `setup.mac` reicht.
 - **PRG:** Umgeschaltet wird in Seiten zu 4 K. Mit dem Bildschirm verschwindet voraussichtlich die ganze RAM-Seite F000H–FFFFH; BIOS-Code, Stack und
   Interruptvektoren müssten dann unter F000H liegen. Vor Beginn im Emulator prüfen.
 - **K8915 Generation 1** kennt der Emulator nicht (kein EPROM-Abzug), sie bliebe ungetestet.
-- **Systemdiskette:** Bootsektor und Ladeweg von K8915 und PRG sind noch zu klären, der Builder kennt nur A5120 und PC 1715.
+- **Systemdiskette:** Bootsektor und Ladeweg des PRG sind noch zu klären.
 
 ### Durchgesehen und nicht übernommen
 
@@ -90,8 +90,8 @@ Folgen für den Entwurf:
 - Werkzeuge (`additions/gide_a5120`) kommen auf die Diskette, sobald ein Zusatz gewählt ist, `k2526ul4.bin` nur mit GIDE-Laufwerken.
 - Der Farbtreiber ist unverändert übernommen. Beim Einfügen und Löschen von Zeilen wandern die Farben nicht mit.
 
-Geprüft ist im Emulator: Lesen und Schreiben auf der Platte, Start von der Platte mit UL4, Betrieb ohne Karte. Die Farbkarte kennt der
-Emulator nicht; geprüft ist nur, dass das System damit übersetzt und auf einem normalen Bildschirm einfarbig läuft.
+Geprüft ist im Emulator: Lesen und Schreiben auf der Platte, Start von der Platte mit UL4, Betrieb ohne Karte. Mit der Farbkarte
+startet das System und zeigt lesbaren Text; die Farben selbst prüft kein Test.
 Die K7672.03 ist nur übersetzt.
 
 ## PC 1715: Unterschiede zu `pc_1715`
@@ -103,6 +103,23 @@ Die K7672.03 ist nur übersetzt.
   prüfen nur Bit 6). Eine gelesene 0 heißt: Der Merker ist beim Rücksetzen verloren gegangen, dann gilt das eingestellte Format.
 - STOP und Monitor-Taste leeren den Tastaturpuffer sofort, wie am A5120.
 
+## K8915
+
+- **Diskette:** 80 Zylinder, 2 Seiten, 5 × 1024 Bytes, zwei Systemspuren, 780 KByte. Sektor 1 beginnt mit einem Kopf von 16 Byte
+  (Ladeadresse, Einsprung, Sektoren je Zylinder, CRC). Das Lade-ROM ist in diesem Teil bei beiden Generationen gleich.
+- **Laden:** Das ROM lädt nach 6000H, ein Umlader bringt `@os.com` nach 0100H, der Vorlader (`src/cpa_k8915/lader`) setzt die
+  Schnittstellen zurück und legt CCP, BDOS und BIOS an ihren Platz. Die Bytes 20H und 21H des ersten Sektors bleiben 0: Daran
+  erkennt CP/A, dass vorn Systemspuren liegen und kein Verzeichnis.
+- **Neustart** über das Lade-ROM (0462H), ohne Rückfrage.
+- **Uhrtakt** 25 ms wie am PC 1715 (`tim1sw`), weil die CTC-Kanäle 2 und 3 nicht verbunden sind.
+- **Tastatur K7672:** BREAK = STOP, CLEAR = Bildschirm drucken, ALT1 = Monitor, CAPS mit Lampe. RESET liefert 03H.
+- **Schnittstellen:** V.24 40H (Takt 48H), Drucker 42H (4AH), DFÜ 50H (58H). Die Kopplung geht nicht über DFÜ, dieselbe SIO bedient
+  die Tastatur.
+- **Nicht dabei:** Umlaute, Statuszeile, OSS, EM256, MKD256, NANOS, Festplatte. Ein Formatierprogramm für dieses Diskettenformat
+  liegt nicht bei.
+
+Geprüft ist alles nur im Emulator, nicht an einem K8915.
+
 ## Korrekturen gegenüber `bc_a5120`
 
 | Stelle | Fehler | Korrektur |
@@ -112,7 +129,12 @@ Die K7672.03 ist nur übersetzt.
 | `bioscdrv.mac` | Tippfehler `cdtcd1`; Typ 2 wurde nur für Drucker 1 erkannt | berichtigt |
 | `bioscsib.mac` | Treiber für Strombauch wartete endlos (`jr` statt `jr z`) | berichtigt |
 | `biosch54.mac` | Tippfehler `ltspst` | berichtigt |
+| `biosnuc.mac`, Längenprüfung | Reicht das BIOS über 0FFFFH hinaus, galt es als kurz genug (nur ohne Bildschirmpuffer über dem BIOS, also am K8915) | Längen statt Adressen vergleichen |
+| `biosdskt.mac`, `/WAIT`-Betrieb | „Bad Sector“: Eine Umdrehung dauert genau acht 25-ms-Takte. Traf der Uhrinterrupt eine Sektorkennung, dann bei jeder Umdrehung wieder (PC 1715 und K8915) | nach 60 Fehlversuchen den Takt gegen die Drehung verschieben |
 | PIO-Druckertreiber | gleiche Marken, nur ein Treiber je BIOS | eigene Marken je Treiber: `cd5…`, `cd6…`, `cd7…`, `cd9…`, `cdh54…` |
+
+Am A5120 sind im Emulator auch NANOS (1 bis 4 Karten), OSS, MKD256, EM256, RAF, K5120 und DSY5 mit gesteckter Karte geprüft; auf M:
+wird dabei geschrieben und gelesen. OSS verträgt sich nicht mit dem Warmstart durch Neustart: Der Treiber löscht sie bei jedem Kaltstart.
 
 Die Druckertreiber sind übersetzt und das System startet damit; an einem Drucker geprüft sind sie nicht.
 

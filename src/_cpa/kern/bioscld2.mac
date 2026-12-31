@@ -13,6 +13,14 @@
 ;~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 	ld	hl,ramtt
 	call	cputms
+ IF kaltsb ge 1000h
+; Dieser Code liegt mitten im TPA: erst den Bereich davor pruefen (unter
+; "kaltsb" liegt der Stack)
+	ld	hl,tpa+3
+	ld	bc,kaltsb-80h-tpa-3
+	jr	ramtz
+ramt2:
+ ENDIF
 	ld	hl,tpaend+1
 	ld	de,kaltsb+kaltsl+3;Kaltstart-Code nicht modif.
 	or	a
@@ -32,6 +40,11 @@ ramtz:	ld	a,(hl)
 	ld	a,b
 	or	c
 	jr	nz,ramtz
+ IF kaltsb ge 1000h
+	ld	a,h
+	cp	high kaltsb	;erst der vordere Teil fertig?
+	jr	c,ramt2	;ja
+ ENDIF
 	ld	hl,ramtok
 	call	cputms
 	jp	ramten

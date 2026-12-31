@@ -16,6 +16,24 @@
 	ld	a,00110111b	;; di/oder/high/Maske
 	out	(flcobc),a
  ENDIF
+ IF fdc eq k5122
+;; Das Markensignal MKE gibt es in beiden Polaritaeten. Sein Ruhepegel verraet,
+;; welche Ausfuehrung der Karte steckt (wie im Lade-ROM und BIOS des K8915).
+	ld	a,0f7h		;; eeee aeee
+	out	(flcobc),a
+	in	a,(flcobd)
+	bit	1,a
+	ld	a,00010111b	;; di/oder/low/Maske
+	jr	nz,mkeset	;; Ruhepegel 1: Marke ist 0
+	ld	a,20h		;; "jr nz"
+	ld	(mkepol),a
+	ld	a,0cfh
+	out	(flcobc),a
+	ld	a,0f3h		;; eeee aaee, dort ist /HF anschliessbar
+	out	(flcobc),a
+	ld	a,00110111b	;; di/oder/high/Maske
+mkeset:	out	(flcobc),a
+ ENDIF
  IF fdc eq k5120
         ld      a,0f7h          ;; eeee aeee     
 	out	(flcobc),a

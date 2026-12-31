@@ -1,0 +1,51 @@
+; Kaltstart-Initialisierung Tastatur
+;===================================
+
+	xor	a
+	ld	(0ffffh),a	;;Tastaturpuffer leeren
+crtm43	equ	$-2
+
+ IF costu
+;;Setzen nutzereigene Stringtabelle
+	ld	hl,costrt	;setzen max. Laenge -1
+	if	(costu-1+intvr-biosde) gt 255
+	ld	(hl),255
+	else
+	ld	(hl),costu-1+intvr-biosde
+	endif
+	inc	hl
+	ld	(hl),0ffh	;Tabelle ist leer
+ ENDIF
+
+	ld	hl,'27'
+	ld	(kbdtyp),hl	;;Startmeldung: K7672
+;; Takt 9600 Baud
+	ld	a,07h
+	out	(kbdsct),a
+	ld	a,1
+	out	(kbdsct),a
+;; SIO
+	ld	hl,copar
+	ld	bc,copl1*256+kbdscs
+	otir
+;; Tastatur einstellen: CAPS aus, Tabelle 19, DCP-Betrieb, GRAPH aus
+	ld	hl,cokbd
+cokbd1:	in	a,(kbdscs)
+	and	4		;;Sendepuffer leer?
+	jr	z,cokbd1
+	ld	a,(hl)
+	inc	hl
+	or	a
+	jr	z,cokbd2
+	out	(kbdsci),a
+	jr	cokbd1
+copar:	db	18h		;;Kanal ruecksetzen
+	db	4,44h		;;Takt/16, 1 Stoppbit, ohne Paritaet
+	db	1,18h		;;Interrupt bei jedem Zeichen
+	db	2,ivkbd		;;Interruptvektor
+	db	3,0c1h		;;8 Bit, Empfang frei
+	db	5,0eah		;;8 Bit, Senden frei, DTR, RTS
+copl1	equ	$-copar
+cokbd:	db	1bh,'[?11l',1bh,'[?19h',1bh,'[?22h',1bh,'[?18l',0
+cokbd2:	ld	hl,kbdint
+	ld	(intvec+ivkbd),hl

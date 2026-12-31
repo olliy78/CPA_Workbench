@@ -61,6 +61,7 @@ class CPABuilder:
     # Diskettentypen: Name in cpaFormates.cfg, Dateisystem des k1520DiskTool, Beschreibung.
     DISK_780K = ('cpa780', 'cpa_ds80_5x1024_boot', '780K (A5120)')
     DISK_800K = ('cpa800', 'cpa1715_ds80_5x1024_boot', '800K (PC 1715)')
+    DISK_K8915 = ('cpa800', 'scpx8915_ds80_5x1024_boot', '780K (K8915)')
 
     # Umgebungsvariable: Wurzel einer k1520emu-Installation oder ihres Quellbaums.
     # Benutzt wird sie nur zum Beschreiben echter Disketten (sonst uebernimmt das gw);
@@ -79,6 +80,11 @@ class CPABuilder:
     # 128 B (Wort), Marke (FFH = letzter).  Der zweite Eintrag (ab 11H) laedt @OS.COM nach 3780H.
     PC1715_LADEEINTRAG = 0x11
     PC1715_LADEADRESSE = 0x3780
+    # Varianten fuer den K8915.  Das Lade-ROM holt die ersten beiden Zylinder (20 KB) am Stueck
+    # nach K8915_LADEADRESSE; davor steht ein Kopf von 16 Byte.  Siehe _bootabbild_k8915.
+    K8915_VARIANTEN = ('cpa_k8915',)
+    K8915_LADEADRESSE = 0x6000
+    K8915_SYSTEMSPUREN = 2 * 10 * 1024
     # Varianten, deren Kconfig.system hauptsaechlich eine ANDERE Datei patcht (GIDE-CP/A:
     # die Einstellungen stehen in setup.mac, assembliert wird bios.mac, das setup.mac einbindet).
     MAIN_SOURCE_OVERRIDE = {'gide_a5120': 'bios'}
@@ -109,6 +115,9 @@ class CPABuilder:
         'cpa_pc1715': {'cpabas': os.path.join(REKO_DIR, 'cpbas17.mac'),
                        'ccp': os.path.join(REKO_DIR, 'ccp89.mac'),
                        'bdos': os.path.join(REKO_DIR, 'bdos88.mac')},
+        'cpa_k8915': {'cpabas': os.path.join('src', 'cpa_k8915', 'lader', 'cpabas.mac'),
+                      'ccp': os.path.join(REKO_DIR, 'ccp89.mac'),
+                      'bdos': os.path.join(REKO_DIR, 'bdos88.mac')},
         'gide_a5120': {'cpabas': os.path.join('src', 'gide_a5120', 'cpabas.mac'),
                        'ccp': os.path.join(REKO_DIR, 'ccp89.mac'),
                        'bdos': os.path.join(REKO_DIR, 'bdos88.mac')},
@@ -366,14 +375,16 @@ class CPABuilder:
     # --- Disk-Format ---
 
     def _get_disk_format(self, config):
-        """Diskettentyp aus der Konfiguration ermitteln (DISK_780K oder DISK_800K).
+        """Diskettentyp aus der Konfiguration ermitteln (einer der DISK_...-Werte).
 
         Der Typ muss zum Bootkopf der Variante passen: der PC 1715 bootet nur von 800K
-        (Bootkopf im Verzeichnis), der A5120 nur von 780K (SYL-Lader in den Systemspuren).
+        (Bootkopf im Verzeichnis), A5120 und K8915 nur mit ihrem Lader in den Systemspuren.
         """
-        typ = self.DISK_800K if config.get('CONFIG_BUILD_DISKTYPE_800K') == 'y' else self.DISK_780K
+        typ = next((t for name, t in (('800K', self.DISK_800K), ('K8915', self.DISK_K8915))
+                    if config.get(f'CONFIG_BUILD_DISKTYPE_{name}') == 'y'), self.DISK_780K)
         variant = self.get_variant(config)
-        soll = self.DISK_800K if variant in self.BOOTSEC_PER_VARIANT else self.DISK_780K
+        soll = (self.DISK_800K if variant in self.BOOTSEC_PER_VARIANT
+                else self.DISK_K8915 if variant in self.K8915_VARIANTEN else self.DISK_780K)
         if typ != soll:
             raise RuntimeError(
                 f"Diskettentyp {typ[2]} passt nicht zur Variante '{variant}': die Diskette waere "
@@ -853,6 +864,45 @@ class CPABuilder:
         self.log(f"[INFO] Bootkopf laedt {saetze} Saetze ({saetze * 128} Bytes) @os.com")
         return ziel
 
+    def _bootabbild_k8915(self, os_datei):
+        """Systemspuren des K8915 nach build/bootsec.bin schreiben: Kopf, Umlader, @os.com.
+
+        Das Lade-ROM kann nur nach 4000H und hoeher laden (darunter liegen ROM und Bildschirm),
+        @os.com laeuft aber ab 0100H.  Ein Umlader bringt es dorthin.  Er ueberspringt die
+        Bytes 20H und 21H des Sektors: Sind beide 0, erkennt CP/A (biosdsk.mac), dass hier
+        Systemspuren liegen und kein Verzeichnis.
+        """
+        with open(self._abs(os_datei), 'rb') as f:
+            system = f.read()
+
+        def wort(zahl):
+            return zahl.to_bytes(2, 'little')
+        umlader = (b'\x3e\x8f\xd3\xa8'                                # LD A,8FH; OUT (0A8H),A: ueberall RAM
+                   b'\xaf\x32\x04\x00'                                # XOR A; LD (0004H),A: Laufwerk A
+                   b'\x21' + wort(self.K8915_LADEADRESSE + 26)        # LD HL,@os.com
+                   + b'\x11\x00\x01\x18\x02\x00\x00'                  # LD DE,0100H; JR $+4; 2 Byte frei
+                   + b'\x01' + wort(len(system))                     # LD BC,Laenge
+                   + b'\xed\xb0\xc3\x00\x01')                       # LDIR; JP 0100H
+        platz = self.K8915_SYSTEMSPUREN - 16 - len(umlader)
+        if len(system) > platz:
+            raise RuntimeError(f"@os.com ist mit {len(system)} Bytes zu gross fuer die Systemspuren des K8915 "
+                               f"(hoechstens {platz}). Bitte Funktionen des Systems abwaehlen.")
+        sektoren = -(-(16 + len(umlader) + len(system)) // 1024)
+        # Ladeadresse, Einsprung, Sektoren in Zylinder 0 bis 2, frei, Sektoren je Spur, Pruefsumme
+        kopf = (wort(self.K8915_LADEADRESSE) * 2 + bytes((min(sektoren, 10), max(sektoren - 10, 0), 0))
+                + bytes(4) + b'\x05\x05\x05')
+        crc = 0xFFFF                                                   # CRC-CCITT, hoeherwertiges Byte zuerst
+        for byte in kopf:
+            crc ^= byte << 8
+            for _ in range(8):
+                crc = (crc << 1 ^ (0x1021 if crc & 0x8000 else 0)) & 0xFFFF
+        abbild = kopf + crc.to_bytes(2, 'big') + umlader + system
+        ziel = os.path.join(self.BUILD_DIR, 'bootsec.bin')
+        with open(self._abs(ziel), 'wb') as f:
+            f.write(abbild.ljust(self.K8915_SYSTEMSPUREN, b'\0'))
+        self.log(f"[INFO] Systemspuren: {sektoren} von 20 Sektoren belegt")
+        return ziel
+
     def build_diskimage(self, config):
         """Bootfaehiges Diskettenimage build/cpadisk.img erstellen.
 
@@ -882,6 +932,8 @@ class CPABuilder:
 
         if variant in self.BOOTSEC_PER_VARIANT:
             bootsector = self._bootkopf_mit_laenge(bootsector, paths['os_target'])
+        elif variant in self.K8915_VARIANTEN:
+            bootsector = self._bootabbild_k8915(paths['os_target'])
 
         self.log(f"[STEP 1] Lege Diskette an: {typ_text}, Bootsektor {bootsector}")
         self._run_disktool('create', image, '--fs', fs, '--boot', bootsector)

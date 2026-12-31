@@ -173,7 +173,7 @@ choice
         bool "NANOS, bis 4 Karten zu 256 KByte"
         help
             source=bios.mac oss=0 em256=0 mkd256=0 raf=0 rna=1
-            Inhalt übersteht einen Reset. Ungetestet.
+            Inhalt übersteht einen Reset.
 endchoice
 
 choice

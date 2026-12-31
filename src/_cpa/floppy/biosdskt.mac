@@ -537,6 +537,20 @@ crcerx: ld	hl,crerc
 
 ; Sektor nicht gefunden, evtl. falsche Spur
 serrx:
+ IF tim1sw and (cpu ne k2526)
+; Eine Umdrehung dauert 200 ms, also genau acht 25-ms-Takte. Trifft der Takt eine
+; Sektorkennung, kann er sie bei jeder Umdrehung wieder treffen: der Sektor waere
+; nie zu finden. Darum den Zeitgeber neu starten, das verschiebt den Takt gegen
+; die Drehung (die Uhr verliert dabei hoechstens 25 ms).
+	ld	a,00110001b	;letztes Steuerwort: aus (Kaltstart)
+tim5cw	equ	$-1
+	or	00000110b	;Zeitkonstante folgt, neu starten
+	di
+	out	(sysctc+tim5ct),a
+	ld	a,5*tim5zk
+	out	(sysctc+tim5ct),a
+	ei
+ ENDIF
 ; blieb weiterer Versuch, die richtige Spur zu finden?
 	ld	hl,sperc
 	dec	(hl)

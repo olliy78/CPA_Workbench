@@ -24,12 +24,14 @@
 timwarm	MACRO
 	ld	hl,ret		;;leere 1-sec-Interr.routine
 	ld	(tim1rt),hl
-  IF cpu eq c1715
+  IF tim1sw
+   IF cpu eq c1715
 	ld	a,0fh
 	out	(sysctc+2),a	;;stoppen evtl. laufenden CTC 0a
 	ld	a,0
 bsform	equ	$-1
 	out	(sysctc+2),a	;;und erneut Bildschirmformat einst.
+   ENDIF
 	call	tim5on		;;25ms-Zeittakt ein
   ELSE
 	call	tim5on		;;5 ms Zeittakt ein
@@ -47,7 +49,11 @@ tim5on:
  ENDIF
 	ld	a,10110001b
 	;int./zeitg./vort.256/pos.flanke/naechst.zykl./keine zk/weiter/1
-tim5ot:	DI
+tim5ot:
+ IF tim1sw
+	ld	(tim5cw),a	;merken fuer Phasenwechsel (biosdskt.mac)
+ ENDIF
+	DI
 	out	(sysctc+tim5ct),a
 	EI
 ret:	ret
@@ -67,7 +73,7 @@ tincur:
 	ld	a,00110001b	;kein int./...
 	jr	tim5ot
 
- IF cpu eq c1715
+ IF tim1sw
 tim1on	equ	tim5on
 tim1of	equ	tim5of
  ELSE
@@ -109,6 +115,8 @@ t5ihl	equ	$-2
 	dec	(hl)		;Zaehler -1
 	call	z,crtscp	;abgelaufen, Cursor setzen
 tim5cu:
+ ENDIF
+ IF tim1sw
 	ld	a,0
 tim1sc	equ	$-1
 	inc	a
@@ -139,7 +147,7 @@ intret:				;allg. Interr.-ausgang
 	ei
 	reti
 
- IF cpu ne c1715
+ IF tim1sw eq 0
 ; Interr.routine 1s
 tim1it:	ld	(intsp),sp
 	ld	sp,intstk

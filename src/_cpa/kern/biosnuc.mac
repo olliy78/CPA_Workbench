@@ -486,13 +486,24 @@ mhdig1: inc	a
 ;	wiederholter Kaltstart
 ;*************************************************************
 kalts1:
- IF cpu eq k2521
+ IF (cpu eq k2521) and (dev ne k8915)
 	ld	hl,cboott
 	call	putmes
 kaltwt: di
 	jr	kaltwt
 cboott: db	0dh,0ah,'Kaltstart-Taste!',07h,07h
 	db	0
+ ENDIF
+ IF dev eq k8915
+; Neu laden ueber das Lade-ROM. Der Einsprung 0462H (gleich bei Generation 2
+; und 3) laedt sofort, der RESET-Einsprung 0 wuerde erst auf ENTER warten.
+; Der Lader braucht SP=F7E0H, Arbeitszellen ab F700H und gesperrte Interrupts.
+; Danach setzt der Vorlader (src/cpa_k8915/lader) alle Karten zurueck.
+	di
+	ld	a,06h
+	out	(0a8h),a	;ROM und Bildschirm einblenden
+	ld	sp,0f7e0h
+	jp	0462h
  ENDIF
  IF (cpu eq k2526) or (cpu eq c1715)
 	call	tim5of		;totlegen aller Interruptquellen
@@ -960,7 +971,9 @@ biosde	aset	@dsad	;*****Ende BIOS-Arbeitsbereiche*****
   printh  <berechnetes BIOS-Ende ..... >,@diff
  endif
 
- if biosde gt intvr
+; Laengen statt Adressen vergleichen: ohne Bildschirmpuffer ueber dem BIOS kann
+; es ueber 0FFFFH hinausreichen, "biosde" beginnt dann wieder bei 0.
+ if (biosde-biosad) gt (intvr-biosad)
  if1
 @diff	aset	(biosde-@diff+0fh) shr 4 shl 4
  .printx *!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
@@ -978,7 +991,7 @@ biosde	aset	@dsad	;*****Ende BIOS-Arbeitsbereiche*****
 
 @diff	aset	biosde
 
- if intvr ge @diff
+ if (intvr-biosad) ge (@diff-biosad)
 @diff	aset	(intvr-@diff) shr 8 shl 8
  if @diff gt 100h ;100h als Unschaerfe zulassen
  if1

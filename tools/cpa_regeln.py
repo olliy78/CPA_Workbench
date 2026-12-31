@@ -59,6 +59,15 @@ def _port(wert):
     return f'„{wert}“ muss hexadezimal als „{vorschlag}h“ geschrieben werden'
 
 
+def _port_uc1_k8915(wert):
+    if _port(wert):
+        return _port(wert)
+    # Der Koppeltreiber stellt Interruptvektor und Betriebsart der ganzen SIO ein (bioschdc.mac).
+    if 0x50 <= int(wert.rstrip('hH') or '0', 16) <= 0x57:
+        return f'„{wert}“ geht nicht: dieselbe SIO bedient die Tastatur'
+    return ''
+
+
 def _nanos(wert):
     if not wert.strip('0'):
         return 'Adresse fehlt'
@@ -102,7 +111,7 @@ def _schnittstelle(wert, uc1=False, typen='013', pio='5678'):
     if not wert.strip('0'):
         # 00000 = kein Gerät, wie 0.  DC1/DC3 ohne Übertragungsformat gibt es nicht.
         return ''
-    if re.fullmatch(rf'0000[{pio}]', wert):
+    if pio and re.fullmatch(rf'0000[{pio}]', wert):
         return 'die Koppelschnittstelle kann keinen PIO-Drucker bedienen' if uc1 else ''
     if re.fullmatch(rf'[0-2][1-3][5-8][1-9][{typen}]', wert):
         return ''
@@ -111,10 +120,10 @@ def _schnittstelle(wert, uc1=False, typen='013', pio='5678'):
         return (f'„{wert}“: Treiber-Typ {wert[-1]} funktioniert nicht, möglich sind '
                 + ', '.join(moeglich[:-1]) + ' und ' + moeglich[-1])
     return (f'„{wert}“ ist kein Wert der Form PSCBT, z. B. 01811 oder 11710'
-            + ('' if uc1 else '; PIO-Drucker ' + ' oder '.join(f'0000{p}' for p in pio)) + '; 0 = kein Gerät')
+            + ('' if uc1 or not pio else '; PIO-Drucker ' + ' oder '.join(f'0000{p}' for p in pio)) + '; 0 = kein Gerät')
 
 
-PRUEFER = {'port': _port, 'statuszeile': _statuszeile, 'nanos': _nanos, 'byte': _byte, 'autostart': _autostart,
+PRUEFER = {'port': _port, 'port_uc1_k8915': _port_uc1_k8915, 'statuszeile': _statuszeile, 'nanos': _nanos, 'byte': _byte, 'autostart': _autostart,
            'schnittstelle': _schnittstelle, 'uc1': lambda w: _schnittstelle(w, uc1=True),
            # Die älteren Quellen (bc_a5120_920615) haben nur die Treiber 0, 1 und 5.
            'schnittstelle015': lambda w: _schnittstelle(w, typen='01', pio='5'),
@@ -122,6 +131,8 @@ PRUEFER = {'port': _port, 'statuszeile': _statuszeile, 'nanos': _nanos, 'byte': 
            'schnittstelle0178': lambda w: _schnittstelle(w, typen='01', pio='78'),
            # Gemeinsame Quellen (src/_cpa): alle Treiber, die PIO-Treiber auch nebeneinander.
            'schnittstelle_alle': lambda w: _schnittstelle(w, typen='0123', pio='56789'),
+           # K8915: kein PIO-Drucker, die üblichen Adressen 54H bis 57H gehören der Tastatur-SIO.
+           'schnittstelle_k8915': lambda w: _schnittstelle(w, typen='0123', pio=''),
            'uc101': lambda w: _schnittstelle(w, uc1=True, typen='01', pio='5')}
 
 
