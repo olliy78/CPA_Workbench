@@ -214,6 +214,46 @@ timdnx:	add	a,b		;kein "inc"-Befehl!
 timdnc:
   ENDIF
  ENDIF
+ IF rtcgun
+; Uhrzeit aus dem Uhrenbaustein 72421 der GIDE-Karte holen
+; (nach Heiko Poppe / Klaus Wilfling)
+	ld	bc,0d00h+rtcadr	;Steuerregister D
+	in	a,(c)
+	inc	a
+	jr	z,rtcend	;0FFH: kein Baustein da
+	ld	e,0		;hoechstens 256 Versuche
+rtcwt:	ld	a,1
+	out	(c),a		;Uhr anhalten
+	in	a,(c)
+	bit	1,a		;schaltet sie gerade weiter?
+	jr	z,rtcrdy	;nein
+	xor	a
+	out	(c),a		;freigeben und nochmals
+	dec	e
+	jr	nz,rtcwt
+	jr	rtcend
+rtcrdy:	ld	hl,bcduhr
+	ld	b,5		;Register 5..0: Std., Min., Sek.
+rtcrd:	in	a,(c)		;Zehner
+	rlca
+	rlca
+	rlca
+	rlca
+	and	70h		;ohne ungueltiges oberstes Bit
+	ld	d,a
+	dec	b
+	in	a,(c)		;Einer
+	and	0fh
+	or	d
+	ld	(hl),a
+	inc	hl
+	dec	b
+	jp	p,rtcrd
+	ld	b,0dh
+	xor	a
+	out	(c),a		;Uhr freigeben
+rtcend:
+ ENDIF
  IF crt eq b1715
 	ld	a,(synsem)	;Bildschirmausgabe oder Floppy aktiv?
 	or	a
@@ -225,7 +265,7 @@ timdnc:
 
 intcrt:	ld	hl,tim1uu	;auf jp,... waehrend conout
 
- IF cpastz or uhrvar
+ IF cpastz or uhrvar or rtcgun
 	ld	a,(synflg)
 	bit	stzaus,a	;Pflege der Statuszeile?
 	jr	nz,nt1stz	;nein
@@ -235,7 +275,7 @@ intcrt:	ld	hl,tim1uu	;auf jp,... waehrend conout
 	ld	de,ht1bsb	;Hilfsspeicher
   ENDIF
  ENDIF
- IF uhrvar
+ IF uhrvar or rtcgun
 ; Uhr anzeigen
 	ld	hl,bcduhr
  IF crtbfl ;Bildschirmpuffer liegt im adressierbaren RAM
@@ -295,12 +335,12 @@ crtm39	equ	$-2
 
  ENDIF ;cpastz
 
- IF cpastz or uhrvar
+ IF cpastz or uhrvar or rtcgun
   IF crtbfl eq 0 ;Bildschirmpuffer liegt nicht im adressierbaren RAM
 ; auf Hilfsspeicher aufbereitete Informationen in Bildschirmpuffer
 	crton			;Bildschirmpuffer zuschalten
 	ld	hl,ht1bsb	;Hilfspuffer
-   IF uhrvar
+   IF uhrvar or rtcgun
 ; Uhr anzeigen
     IF cpastz
 	ld	de,statz2+statzu
@@ -354,7 +394,7 @@ stzinv:	set	7,(hl)
 %
  ENDIF ;cpastz
 
- IF cpastz or uhrvar
+ IF cpastz or uhrvar or rtcgun
   IF crtbfl eq 0 ;Bildschirmpuffer liegt nicht im adressierbaren RAM
 	crtoff			;Bildschirmpuffer abschalten
   ENDIF
@@ -380,11 +420,11 @@ t1nmo1:
 	ld	hl,(tim1rt)	;Adresse der Nutzerroutine
 	jp	(hl)		;1-sec-Nutzerroutine ausfuehren, ret
 
- IF cpastz or uhrvar
+ IF cpastz or uhrvar or rtcgun
   IF crtbfl eq 0
 ; Hilfsspeicher fuer Bildschirmzugriff aus Interruptroutine
 ht1bsb:
-   IF uhrvar
+   IF uhrvar or rtcgun
 	db	'hh:mm:ss'
    ENDIF
    IF cpastz

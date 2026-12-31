@@ -1,0 +1,94 @@
+;**************************************************************
+;	Tabellen und Puffer fuer die Festplatte an der GIDE-Karte
+;**************************************************************
+; Grundlage: GIDE-CP/A von Klaus Wilfling (31.07.2025); Aufteilung der
+; Platte unveraendert: je Laufwerk ein Kopf mit 1000 Bloecken zu 8K,
+; auf dem ersten Laufwerk 2 Systemspuren
+;
+; lwtab: Laufwerk A..P -> Geraet
+;	00..03	Diskettenlaufwerk
+;	A0..A7	Festplatte, Kopf 0..7 (Wert fuer Register SDH)
+;	FF	nicht vorhanden (die RAM-Floppy M: fragt der Treiber selbst ab)
+;
+gidelw	aset	2		;erstes Laufwerk der Platte: C: oder dahinter
+ IF diskc ne 0
+gidelw	aset	3
+ ENDIF
+ IF diskd ne 0
+gidelw	aset	4
+ ENDIF
+
+@n	aset	0
+	IRP	di,<A,B,C,D>
+ IF @n lt gidelw
+  IF disk&di
+	db	@n
+  ELSE
+	db	0ffh
+  ENDIF
+ ENDIF
+@n	aset	@n+1
+	ENDM
+lwtab	equ	$-gidelw
+lwgide:
+@n	aset	0
+	REPT	anzgide
+	db	0a0h+@n
+@n	aset	@n+1
+	ENDM
+	REPT	16-gidelw-anzgide
+	db	0ffh
+	ENDM
+
+hdisk:	db	0		;Kopie des Geraetes, 0 = Diskette/RAM-Floppy
+
+; Reihenfolge nicht aendern!
+hhstsec:	ds	2	;Sektor im Puffer
+hhstdsk:	ds	1	;Laufwerk
+hhsttrk:	ds	2	;Spur
+hsekhst:	ds	2	;gewuenschter Sektor der Platte
+hsekdsk:	ds	1	;Laufwerk
+hsektrk:	ds	2	;Spur
+hseksec:	ds	2	;Sektor (128 Byte)
+hunadsk:	ds	1	;noch nicht belegter Block: Laufwerk
+hunatrk:	ds	2
+hunasec:	ds	2
+hunacnt:	ds	1
+hhstact:	db	0	;Puffer gueltig
+hhstwrt:	db	0	;Puffer noch zu schreiben
+herflag:	db	0
+hrsflag:	db	0
+hreadop:	db	0
+hwrtype:	db	0
+hdmaadr:	dw	80h
+
+; Parameterheader
+hdpbase:
+@n	aset	0
+	REPT	anzgide
+	dw	0,0,0,0,dirbuf
+  IF @n eq 0
+	dw	dpbhd0
+  ELSE
+	dw	dpbhd
+  ENDIF
+	dw	0,hdalv+@n*128	;kein Diskettenwechsel, daher ohne CSV
+@n	aset	@n+1
+	ENDM
+
+hsecmsk:	db	3	;512/128 - 1
+hsecshf:	db	2	;log2(512/128)
+
+; 8 MByte, 1024 Eintraege, 8K-Bloecke
+dpbhd0:	dw	128		;Saetze je Spur
+	db	6,63,3
+	dw	3e3h,3ffh,0ffh,0
+	dw	2		;Systemspuren
+dpbhd:	dw	128
+	db	6
+hdblm:	db	63,3
+	dw	3e7h,3ffh,0ffh,0
+	dw	0
+
+hdalv:	ds	anzgide*128
+hdbuf:	ds	512		;Sektorpuffer

@@ -1,0 +1,147 @@
+;; Kaltstart: Festplatte an der GIDE-Karte suchen
+;;===============================================
+;; Laeuft im Anschluss an BIOSNUC. Traegt Typ und Geometrie in die
+;; Startmeldung ein (gitxt, gigeo in BIOSCLD3). Ohne Platte werden die
+;; Laufwerke gestrichen und es wird von Diskette gearbeitet.
+;; Grundlage: GIDE-CP/A von Klaus Wilfling und Heiko Poppe
+
+	ld	a,6
+	out	(idedor),a	;;Ruecksetzen der Platte
+	ld	b,0
+hdi01:	djnz	hdi01
+	ld	a,2
+	out	(idedor),a
+	call	hdwait		;;Anlaufen abwarten
+	jp	c,hdnein
+	in	a,(idecmd)
+	and	11010001b
+	cp	01010000b	;;bereit?
+	jp	nz,hdnein
+	ld	a,90h		;;Selbsttest
+	out	(idecmd),a
+	call	hdwait
+	jp	c,hdnein
+	in	a,(ideerr)
+	and	7fh
+	cp	1
+	jp	nz,hdnein
+	ld	a,0a0h
+	out	(idesdh),a
+	ld	a,0ech		;;Kenndaten lesen
+	out	(idecmd),a
+	call	hdwait
+	jp	c,hdnein
+	in	a,(idecmd)
+	and	00001001b
+	cp	00001000b	;;Daten da, kein Fehler?
+	jp	nz,hdnein
+	ld	hl,hdbuf
+	ld	bc,idedat
+	inir
+	inir
+
+;; Typ: 40 Zeichen, davon 24 zeigen; Bytes sind paarweise vertauscht
+	ld	hl,hdbuf+54
+	ld	de,gitxt
+	ld	b,12
+hdi02:	inc	hl
+	call	hdchar
+	dec	hl
+	call	hdchar
+	inc	hl
+	inc	hl
+	djnz	hdi02
+
+;; Zylinder/Koepfe/Sektoren
+	ld	de,gigeo
+	ld	hl,(hdbuf+2)
+	call	hddez
+	ld	a,'/'
+	ld	(de),a
+	inc	de
+	ld	hl,(hdbuf+6)
+	call	hddez
+	ld	a,'/'
+	ld	(de),a
+	inc	de
+	ld	hl,(hdbuf+12)
+	call	hddez
+	jp	hdende
+
+;; ein Zeichen (hl) nach (de)
+hdchar:	ld	a,(hl)
+	cp	' '
+	jr	c,hdcha1
+	cp	7fh
+	jr	c,hdcha2
+hdcha1:	ld	a,' '
+hdcha2:	ld	(de),a
+	inc	de
+	ret
+
+;; hl dezimal nach (de)
+hddez:	push	de
+	ld	bc,-10
+	ld	de,-1
+hddez1:	add	hl,bc
+	inc	de
+	jr	c,hddez1	;;de := hl/10
+	ld	bc,10
+	add	hl,bc
+	ld	a,l		;;Rest
+	ex	de,hl
+	pop	de
+	push	af
+	ld	a,h
+	or	l
+	call	nz,hddez
+	pop	af
+	add	a,'0'
+	ld	(de),a
+	inc	de
+	ret
+
+;; Warten, bis die Platte nicht mehr arbeitet; ret c: Zeit abgelaufen
+hdwait:	ld	de,550h*hdtim	;;je Einheit etwa 1 s
+hdwai1:	in	a,(idecmd)
+	cp	0ffh		;;gar keine Karte?
+	jr	z,hdwai2
+	rla
+	ret	nc
+hdwai2:	djnz	hdwai1
+	dec	de
+	ld	a,d
+	or	e
+	jr	nz,hdwai1
+	scf
+	ret
+
+hdnein:	ld	hl,hdnix
+	ld	de,gitxt
+	ld	bc,hdnixl
+	ldir
+	ld	hl,gilw		;;Zeile mit den Laufwerken entfaellt
+	ld	b,gilwl
+hdnei1:	ld	(hl),0dh
+	inc	hl
+	djnz	hdnei1
+	ld	hl,lwgide
+	ld	b,anzgide
+hdnei2:	ld	(hl),0ffh
+	inc	hl
+	djnz	hdnei2
+	ld	a,(clddev)
+	cp	gidelw		;;Start von der Platte?
+	jr	c,hdende
+	xor	a		;;sonst gilt A:
+	ld	(defaul),a
+	ld	(clddev),a
+ IF (wbootv eq 2) or (wbootv eq 4)
+	inc	a
+	ld	(ccpldv),a
+ ENDIF
+	jp	hdende
+
+hdnix:	db	'nicht gefunden'
+hdnixl	equ	$-hdnix
+hdende:

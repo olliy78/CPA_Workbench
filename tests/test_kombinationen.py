@@ -92,12 +92,12 @@ def test_kombination(bauplatz, variante, nr):
     if config.get('CONFIG_SYSTEM_STATUSZEILE_TEXT') == 'y':
         zeilen_schirm += 1
     gide = next((n for n in range(1, 9) if config.get(f'CONFIG_SYSTEM_ANZGIDE_{n}') == 'y'), 0)
-    if variante == 'gide_a5120':
+    if variante == 'gide_a5120' or gide or config.get('CONFIG_SYSTEM_RTCGUNX') == 'y':
         ausbau['gide'] = {'basis': int(config['CONFIG_SYSTEM_GIDEADR'].rstrip('h'), 16), 'rtc': True,
                           'abbild': gide_platte(wurzel, projekt.parent / 'platte.img')}
         gide = gide and ausbau['gide']['abbild'] is not None
     # Erstes GIDE-Laufwerk: nach den Diskettenlaufwerken, frühestens C:.
-    c = 'CDE'[max(4 - ausbau['drive_types'].count('none'), 2) - 2]
+    c = 'CDE'[max(2, *(i for i, t in enumerate(ausbau['drive_types'], 1) if t != 'none')) - 2]
     # Ohne Karte wird der Warmstart zum Kaltstart, und der kann hängen (nicht in src/_cpa). Karten, die der
     # Emulator nicht kennt, lassen sich in dieser Einstellung nur bis dahin prüfen.
     ohne_warmstart = (config.get('CONFIG_SYSTEM_WARMSTART_RAM') == 'y'

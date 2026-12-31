@@ -148,6 +148,53 @@ def test_pc1715_wechselt_das_bildschirmformat(projekt, variante, bab, babdyn, uh
     assert any(z.startswith('A: @OS') for z in schirm)
 
 
+@pytest.mark.boot
+@pytest.mark.parametrize('warmstart', ['KOPIE', 'DISK', 'KALT'])
+def test_cpa_a5120_startet_von_der_gide_platte(projekt, warmstart):
+    """System mit SYSWRCPA auf die Platte schreiben, dann ohne Diskette mit dem Urlader UL4 starten."""
+    from conftest import PROJEKT
+    from cpa_kconfig_parser import parse_kconfig
+    from kombinationen import _faktoren, als_config
+    from test_kombinationen import gide_platte
+    emulator = CPABuilder(str(PROJEKT), log_callback=lambda _: None).find_disktool_app()
+    if emulator is None:
+        pytest.skip('k1520emu nicht gefunden (../a5120emu oder $K1520_HOME)')
+    python, haupt = emulator
+    wurzel = os.path.dirname(os.path.dirname(os.path.dirname(haupt)))
+    platte = gide_platte(wurzel, projekt / 'platte.img')
+    if platte is None:
+        pytest.skip('Plattenabbild des Emulators fehlt')
+    werte = _faktoren(parse_kconfig(str(PROJEKT / 'config' / 'cpa_a5120' / 'Kconfig.system')), 'cpa_a5120')[1]
+    for gruppe, wahl in (('ANZGIDE', '8'), ('DRIVE_B', '11580'), ('DRIVE_C', '0'), ('DRIVE_D', '0'),
+                         ('RAMDISK', 'NONE'), ('WARMSTART', warmstart)):
+        werte.update({n: 'y' if n == f'SYSTEM_{gruppe}_{wahl}' else None
+                      for n in werte if n.startswith(f'SYSTEM_{gruppe}_')})
+    werte.update(SYSTEM_RTCGUNX='y', SYSTEM_BCD_UHR=None, SYSTEM_DATUM=None)
+    config = {**bau_config('cpa_a5120'), **als_config(werte)}
+    builder = CPABuilder(str(projekt), log_callback=lambda _: None)
+    CPABuilder.save_config(config, str(projekt / '.config'))
+    builder.run_patch_mac(str(projekt / '.config'), 'cpa_a5120', 'patch')
+    builder.build('diskimagehfe', config)
+    assert (projekt / 'build' / 'k2526ul4.bin').is_file()
+    ausbau = {'laderom': 'ul4', 'drive_types': ['K5601', 'K5601', 'none', 'none'],
+              'gide': {'basis': 0xD0, 'rtc': True, 'abbild': platte}}
+
+    def lauf(image, *befehle):
+        ergebnis = subprocess.run([python, PROJEKT / 'tests' / 'emulator_lauf.py', wurzel, 'a5120', 'cpa780', image,
+                                   *befehle], capture_output=True, text=True, cwd=projekt, timeout=110,
+                                  env=dict(os.environ, CPA_EMU_AUSBAU=json.dumps(ausbau)))
+        assert ergebnis.returncode == 0, ergebnis.stderr[-3000:]
+        return json.loads(ergebnis.stdout)
+
+    # PIP vergleicht mit [V] nach dem Schreiben.
+    schirm = lauf(projekt / 'build' / 'cpadisk.hfe', 'pip c:=a:@os.com[v]', 'syswrcpa c:|S|@OS.COM|Y')
+    assert 'fertig' in schirm[-1], schirm[-1]
+    start, _, kopie, _, zwei = lauf('-', 'pip d:neu.com=c:pip.com[v]', 'dir d:neu.*', 'd:neu d:zwei.com=d:neu.com[v]', 'dir d:zwei.*')
+    assert 'GIDE-Karte 0D0H: K1520EMU' in start and 'C: bis J:' in start and '0D5H ' in start, start
+    assert re.search(r'D: NEU +COM', kopie), kopie
+    assert re.search(r'D: ZWEI +COM', zwei), zwei
+
+
 #: Variante → Maschine und Diskettenformat des Emulators
 MASCHINEN = {'bc_a5120': ('a5120', 'cpa780'), 'bc_a5120_920615': ('a5120', 'cpa780'),
              'gide_a5120': ('a5120', 'cpa780'), 'cpa_a5120': ('a5120', 'cpa780'), 'pc_1715': ('pc1715', 'cpa800'),

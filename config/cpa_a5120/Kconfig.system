@@ -97,6 +97,11 @@ choice
         help
             source=setup.mac crt=k7024
             Üblich. Bit 7 zeigt den Kursor.
+    config SYSTEM_CRT_BWSHP
+        bool "Farb-BWS von Heiko Poppe"
+        help
+            source=setup.mac crt=bwshp
+            80×24 oder 64×32 Zeichen, je nach Jumper.
     config SYSTEM_CRT_DSY5
         bool "DSY5 oder geänderte K7024"
         help
@@ -107,6 +112,25 @@ choice
         gesperrt "dafür gibt es die Variante pc_1715"
         help
             source=setup.mac crt=b1715
+endchoice
+
+choice
+    prompt "Startfarbe"
+    default SYSTEM_FARBE_GRUEN
+    help
+        Nur für das Farb-BWS. Im Betrieb änderbar mit SETCOLOR.COM.
+    config SYSTEM_FARBE_GRUEN
+        bool "Grün auf Schwarz"
+        help
+            source=setup.mac bwshz=10001010b
+    config SYSTEM_FARBE_WEISS
+        bool "Weiß auf Schwarz"
+        help
+            source=setup.mac bwshz=10001111b
+    config SYSTEM_FARBE_GELB
+        bool "Gelb auf Schwarz"
+        help
+            source=setup.mac bwshz=10001011b
 endchoice
 
 choice
@@ -136,6 +160,74 @@ config SYSTEM_STOP_FUNCTION
     help
         source=setup.mac stpvar=1
         Hält das System jederzeit an. Danach ist z. B. eine Hardcopy möglich.
+
+endmenu
+
+menu "GIDE-Karte (Festplatte und Uhr)"
+
+choice
+    prompt "Festplattenlaufwerke"
+    default SYSTEM_ANZGIDE_0
+    help
+        Je 8 MByte, ab C: oder nach dem letzten Diskettenlaufwerk. Kostet je nach Anzahl 2 bis 3 KByte Programmspeicher.
+    config SYSTEM_ANZGIDE_0
+        bool "Keins"
+        help
+            source=setup.mac anzgide=0
+    config SYSTEM_ANZGIDE_1
+        bool "1"
+        help
+            source=setup.mac anzgide=1
+    config SYSTEM_ANZGIDE_2
+        bool "2"
+        help
+            source=setup.mac anzgide=2
+    config SYSTEM_ANZGIDE_3
+        bool "3"
+        help
+            source=setup.mac anzgide=3
+    config SYSTEM_ANZGIDE_4
+        bool "4"
+        help
+            source=setup.mac anzgide=4
+    config SYSTEM_ANZGIDE_5
+        bool "5"
+        help
+            source=setup.mac anzgide=5
+    config SYSTEM_ANZGIDE_6
+        bool "6"
+        help
+            source=setup.mac anzgide=6
+    config SYSTEM_ANZGIDE_7
+        bool "7"
+        help
+            source=setup.mac anzgide=7
+    config SYSTEM_ANZGIDE_8
+        bool "8"
+        help
+            source=setup.mac anzgide=8
+endchoice
+
+config SYSTEM_GIDEADR
+    string "Adresse der GIDE-Karte"
+    pruefe port
+    help
+        source=setup.mac gideadr=hexstring
+        Meist 0d0h. Muss zum Urlader-EPROM und zu den GIDE-Werkzeugen passen.
+
+config SYSTEM_HDTIM
+    string "Wartezeit auf die Platte (Sekunden)"
+    pruefe byte
+    help
+        source=setup.mac hdtim=hexstring
+        Flash-Modul 1, 2,5-Zoll-Platte 5 bis 7, 3,5-Zoll-Platte 7 bis 10.
+
+config SYSTEM_RTCGUNX
+    bool "Uhr der GIDE-Karte (RTC 72421)"
+    default n
+    help
+        source=setup.mac rtcgun=1
+        Zeigt die Uhrzeit oben rechts an.
 
 endmenu
 
@@ -477,6 +569,7 @@ endmenu
 menu "Systemfunktionen"
 config SYSTEM_BCD_UHR
     bool "Uhr"
+    nicht_mit SYSTEM_RTCGUNX "beide zeigen die Zeit an derselben Stelle"
     help
         source=setup.mac uhrvar=1
         Fragt beim Start nach der Zeit. Belegt die CTC-Kanäle 2 und 3.
@@ -536,6 +629,26 @@ endchoice
 endmenu
 
 menu "Tastatur"
+choice
+    prompt "Tastatur ohne Kennung"
+    default SYSTEM_TASTATUR_K7606
+    help
+        Gilt, wenn das System keine andere Tastatur erkennt.
+    config SYSTEM_TASTATUR_K7606
+        bool "K7606"
+        help
+            source=setup.mac kbdotp=0
+    config SYSTEM_TASTATUR_K7604
+        bool "K7604"
+        help
+            source=setup.mac kbdotp=1
+    config SYSTEM_TASTATUR_K7672
+        bool "K7672.03"
+        help
+            source=setup.mac kbdotp=4
+            Seriell, am selben Anschluss wie die K7637.
+endchoice
+
 choice
     prompt "Tastatur mit Kennung 80h"
     default SYSTEM_TASTATUR_K7636

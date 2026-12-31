@@ -9,7 +9,7 @@ Die Varianten `bc_a5120`, `bc_a5120_920615`, `gide_a5120` und `pc_1715` bleiben 
 | Ort | Inhalt |
 |---|---|
 | `src/_cpa/kern/` | Hauptmodul `bios.mac`, Kaltstart, Nukleus, Monitor, Speicher, Zeitgeber |
-| `src/_cpa/floppy/`, `bildschirm/`, `tastatur/`, `ramfloppy/`, `geraete/` | Treiber, nach Hardware geordnet |
+| `src/_cpa/floppy/`, `festplatte/`, `bildschirm/`, `tastatur/`, `ramfloppy/`, `geraete/` | Treiber, nach Hardware geordnet |
 | `src/cpa_<rechner>/setup.mac` | alles, was den Rechner ausmacht: Karten, Adressen, Laufwerke, Funktionen, Makros `crton`/`crtoff` |
 | `config/cpa_<rechner>/Kconfig.system` | Systemmenü; schreibt nur in `setup.mac` |
 
@@ -30,7 +30,7 @@ Regeln:
 3. **PC 1715** – erledigt als `cpa_pc1715`. Maßstab sind die Tests im Emulator, nicht die Bytegleichheit.
 4. **K8915**, zuerst V3, dann Generation 2.
 5. **PRG 710-1**, dann **PRG 710**.
-6. **GIDE** und Farbbildschirm als zuschaltbare Zusätze für den A5120.
+6. **GIDE**, Uhrenbaustein und Farbbildschirm als zuschaltbare Zusätze für den A5120 – erledigt (vor Punkt 4 und 5 gezogen).
 
 ## Was aus welchem Stand kommt
 
@@ -41,8 +41,8 @@ Regeln:
 | Floppy ohne zweite CPU (`/WAIT`) | `pc_1715`, `biopdskp.mac`, `biopdskc.mac` | liegt in `src/cpa_pc1715`; Vorlage auch für K8915 und PRG; laut Kopf der Datei auf der AMF-Karte bis auf das umgekehrte Signal MKE gleich |
 | Bildschirm und Tastatur PC 1715 (`crt`, `crtc`, `kbd`, `kbdc`) | `pc_1715` | eigene Dateien in `src/cpa_pc1715`, zu verschieden für Zweige |
 | Statuszeile, Uhr, Bildschirmwechsel, Lampen | `bc_a5120` | die Zweige `cpu eq c1715` waren im Kern schon vorhanden |
-| GIDE (`gide`, `gipb`), Farbe (`bw2`, `bw2c`), RTC 72421 | `gide_a5120` | die Änderungen an `nuc`, `tim`, `cld3`, `chk` sind klein und stehen schon in `if` |
-| Stand 15.06.1992 | `bc_a5120_920615` | älterer Zweig von 1987; noch nicht im Einzelnen auf übernehmenswerte Teile durchgesehen |
+| GIDE (`gide`, `gipb`), Farbe (`bw2`, `bw2c`), RTC 72421 | `gide_a5120` | Schalter `anzgide`, `rtcgun`, `crt=bwshp`; Unterschiede siehe unten |
+| Tastatur K7672.03 (`kbdotp=4`) | `bc_a5120_920615` | arbeitet wie die K7637, meldet aber keine Kennung |
 
 ## Rechner
 
@@ -67,6 +67,32 @@ Folgen für den Entwurf:
   Interruptvektoren müssten dann unter F000H liegen. Vor Beginn im Emulator prüfen.
 - **K8915 Generation 1** kennt der Emulator nicht (kein EPROM-Abzug), sie bliebe ungetestet.
 - **Systemdiskette:** Bootsektor und Ladeweg von K8915 und PRG sind noch zu klären, der Builder kennt nur A5120 und PC 1715.
+
+### Durchgesehen und nicht übernommen
+
+| Quelle | Grund |
+|---|---|
+| `bc_a5120_920615`, übriges BIOS | Zweig von 1987; die im Kopf der `BIOP.MAC` genannten Neuerungen enthält der Stand von 1989 schon |
+| `bc_a5120_920615`, RAM-Floppy KES | unvollständig, die Umschaltung des Speichers fehlt auch dort |
+| `bc_a5120_920615`, `BIOS1` bis `BIOSXON` | dieselbe Hauptquelle mit anderen Einstellungen |
+| `pc_1715/druckpio.mac` | ältere Fassung des PIO-Treibers 1152, als `bioscpio.mac` vorhanden |
+| `pc_1715/k6311.mac` | K6311 mit festen Adressen 44H bis 47H und fest eingebautem Zeilenvorschub nach 0CH; nirgends eingebunden |
+| `cpakey.mac` | Anwenderprogramm, kein Teil des Systems |
+
+## GIDE und Farbkarte: Unterschiede zu `gide_a5120`
+
+- Die Zusätze sind einzeln wählbar und ab Werk aus. Alle übrigen Optionen des A5120 bleiben nutzbar.
+- Die Platte beginnt mit C: oder nach dem letzten Diskettenlaufwerk. Die Laufwerkstabelle entsteht aus `diskA` bis `diskD`.
+- Beim Warmstart wird nur nachgesehen, ob es das Laufwerk gibt. Das Original wählt es dafür an und greift auf die Diskette zu.
+- Fehlt die Platte, startet das System von A:. Die Startmeldung zeigt dann „nicht gefunden“, beim Uhrenbaustein „??“.
+- Wartet der Uhrenbaustein zu lange, bleibt die alte Anzeige stehen. Das Original wartet endlos.
+- Die Workbench baut nicht, wenn die GIDE-Karte Adressen einer anderen gewählten Karte belegt (ab Werk etwa NANOS ab der dritten Karte).
+- Werkzeuge (`additions/gide_a5120`) kommen auf die Diskette, sobald ein Zusatz gewählt ist, `k2526ul4.bin` nur mit GIDE-Laufwerken.
+- Der Farbtreiber ist unverändert übernommen. Beim Einfügen und Löschen von Zeilen wandern die Farben nicht mit.
+
+Geprüft ist im Emulator: Lesen und Schreiben auf der Platte, Start von der Platte mit UL4, Betrieb ohne Karte. Die Farbkarte kennt der
+Emulator nicht; geprüft ist nur, dass das System damit übersetzt und auf einem normalen Bildschirm einfarbig läuft.
+Die K7672.03 ist nur übersetzt.
 
 ## PC 1715: Unterschiede zu `pc_1715`
 

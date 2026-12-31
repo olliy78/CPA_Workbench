@@ -163,5 +163,17 @@ def alle_paare(variante):
         satz = {}
         for k in range(n):
             satz.update(faktoren[k][wahl[k]])
-        saetze.append(als_config(satz))
-    return saetze
+        saetze.append(satz)
+
+    # Drei Optionen können sich ausschließen, von denen je zwei zusammengehen (NANOS-RAM-Floppy, dritte Karte,
+    # GIDE-Adresse).  Statt eines solchen Satzes kommen die, in denen je eine davon anders ist: damit bleibt jedes Paar.
+    ergebnis, zusatz = [], []
+    for satz in saetze:
+        varianten = [satz]
+        if pruefe(kconfig, als_config(satz)):
+            ersatz = (next((s for s in ({**satz, **w} for w in f) if not pruefe(kconfig, als_config(s))), None)
+                      for f in faktoren)
+            varianten = [s for s in ersatz if s]
+        ergebnis.append(als_config(varianten[0]))
+        zusatz += [als_config(s) for s in varianten[1:]]
+    return ergebnis + zusatz

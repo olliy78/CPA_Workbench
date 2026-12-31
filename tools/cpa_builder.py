@@ -91,6 +91,8 @@ class CPABuilder:
     ADDITIONS_WIE = {'cpa_a5120': 'bc_a5120', 'cpa_pc1715': 'pc_1715'}
     # Unterordner src/<variante>/urlader/: Lade-ROM (EPROM) der Variante, wird als build/<name>.bin gebaut.
     URLADER_SUBDIR = 'urlader'
+    # cpa_a5120 mit einem Zusatz aus GIDE-CP/A: Werkzeuge und Lade-ROM liegen bei dieser Variante.
+    ZUSATZ_VARIANTE = 'gide_a5120'
     # Quellen von CPABAS, CCP und BDOS je Variante (rekonstruiert, siehe
     # tools/rekonstruktion/README.md).  Sie werden bei jedem OS-Bau assembliert und ersetzen
     # das gleichnamige Modul aus prebuilt/.  Varianten ohne Eintrag linken prebuilt/ unveraendert;
@@ -100,7 +102,8 @@ class CPABuilder:
         'bc_a5120': {'cpabas': os.path.join(REKO_DIR, 'cpbas51.mac'),
                      'ccp': os.path.join(REKO_DIR, 'ccp89.mac'),
                      'bdos': os.path.join(REKO_DIR, 'bdos88.mac')},
-        'cpa_a5120': {'cpabas': os.path.join(REKO_DIR, 'cpbas51.mac'),
+        # Vorlader wie cpbas51, laesst aber Laufwerk 4 (Start von der GIDE-Platte) durch.
+        'cpa_a5120': {'cpabas': os.path.join('src', 'gide_a5120', 'cpabas.mac'),
                       'ccp': os.path.join(REKO_DIR, 'ccp89.mac'),
                       'bdos': os.path.join(REKO_DIR, 'bdos88.mac')},
         'cpa_pc1715': {'cpabas': os.path.join(REKO_DIR, 'cpbas17.mac'),
@@ -657,7 +660,10 @@ class CPABuilder:
                 self.log("[WARNUNG] M80-Listing bios.prn wurde nicht erzeugt!")
 
         self.log("[FERTIG] @OS.COM wurde erfolgreich erzeugt.")
-        self.build_urlader(variant)
+        if not variant.startswith(self.BASIS_VARIANTE):
+            self.build_urlader(variant)
+        elif self._mit_gide(config):
+            self.build_urlader(self.ZUSATZ_VARIANTE)
 
     def _kopiere_basis(self, ordner, build_abs):
         """Gemeinsame Quellen flach nach build/ kopieren: M80 kennt keine Unterordner."""
@@ -794,15 +800,23 @@ class CPABuilder:
         env = dict(os.environ, K1520_FORMATS=self._abs(os.path.join('tools', 'formats.yaml')))
         return self._run([self._abs(self.disktool), *args], env=env)
 
-    def _disk_files(self, variant):
+    @staticmethod
+    def _mit_gide(config):
+        return any(config.get(f'CONFIG_SYSTEM_ANZGIDE_{n}') == 'y' for n in range(1, 9))
+
+    def _disk_files(self, variant, config):
         """Dateien der Systemdiskette in der Reihenfolge des Kopierens.
 
         @os.com steht vorn: der Bootkopf des PC 1715 setzt sie an den Anfang.  Dann folgen
         additions/<variante>/ und additions/.  Bei gleichem Namen gilt die Datei der Variante.
         """
         dateien = {'@OS.COM': os.path.join(self.BUILD_DIR, '@os.com')}
-        for ordner in (os.path.join(self.ADDITIONS_DIR, self.ADDITIONS_WIE.get(variant, variant)),
-                       self.ADDITIONS_DIR):
+        varianten = [self.ADDITIONS_WIE.get(variant, variant)]
+        if variant.startswith(self.BASIS_VARIANTE) and (
+                self._mit_gide(config) or 'y' in (config.get('CONFIG_SYSTEM_RTCGUNX'),
+                                                  config.get('CONFIG_SYSTEM_CRT_BWSHP'))):
+            varianten.append(self.ZUSATZ_VARIANTE)
+        for ordner in (*(os.path.join(self.ADDITIONS_DIR, v) for v in varianten), self.ADDITIONS_DIR):
             if not os.path.isdir(self._abs(ordner)):
                 continue
             for fname in sorted(os.listdir(self._abs(ordner))):
@@ -873,7 +887,7 @@ class CPABuilder:
         self._run_disktool('create', image, '--fs', fs, '--boot', bootsector)
 
         self.log("[STEP 2] Kopiere @os.com und die Dateien aus additions/")
-        self._run_disktool('put', image, *self._disk_files(variant), '--fs', fs, '--no-backup')
+        self._run_disktool('put', image, *self._disk_files(variant, config), '--fs', fs, '--no-backup')
 
         self.log("[STEP 3] Pruefe die Diskette")
         self._run_disktool('check', image, '--fs', fs)

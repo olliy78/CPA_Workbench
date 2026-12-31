@@ -124,6 +124,9 @@ def test_einzelne_regeln(kconfig, grund, werte, teil):
     vergleiche(kconfig, grund, werte, teil)
 
 
+NANOS = {'RAMDISK_NONE': None, 'RAMDISK_OSS': None, 'RAMDISK_NANOS': 'y', 'NANOS_1': None}
+
+
 @pytest.mark.parametrize('variante, werte, teil', [
     ('bc_a5120_920615', {'SERIAL_IOBTTY': '01813'}, 'möglich sind 0, 1 und 5'),
     ('cpa_a5120', {'SERIAL_IOBTTY': '11742'}, None),
@@ -154,6 +157,11 @@ def test_einzelne_regeln(kconfig, grund, werte, teil):
     ('gide_a5120', {'MONITOR': 'y'}, 'STOP'),
     ('gide_a5120', {'GIDEADR': 'd0'}, '„0d0h“'),
     ('gide_a5120', {'WARMSTART_KOPIE': None, 'WARMSTART_RAM': 'y'}, 'Laufwerk M:'),
+    ('cpa_a5120', {'RTCGUNX': 'y', 'BCD_UHR': None, 'GIDEADR': '0d5h'}, 'letzte Ziffer muss 0'),
+    ('cpa_a5120', {'RTCGUNX': 'y', 'BCD_UHR': 'y'}, 'derselben Stelle'),
+    ('cpa_a5120', {'ANZGIDE_0': None, 'ANZGIDE_8': 'y', **NANOS, 'NANOS_3': 'y'}, 'NANOS-Karte 3'),
+    ('cpa_a5120', {'ANZGIDE_0': None, 'ANZGIDE_8': 'y', **NANOS, 'NANOS_2': 'y'}, None),
+    ('cpa_a5120', {**NANOS, 'NANOS_3': 'y'}, None),
 ])
 def test_regeln_der_anderen_varianten(kconfig, grund, werte, teil):
     vergleiche(kconfig, grund, werte, teil)

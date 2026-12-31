@@ -114,6 +114,7 @@ K7024	equ	0 ;Bildschirm-Karte mit Kursor durch Bit 7
 DSY5	equ	1 ;Bildschirm-Karte mit Invers durch Bit 7
 		  ;z.B. VDE Buch oder geaenderte K7024-Karte
 B1715	equ	7 ;PC1715
+BWSHP	equ	9 ;Farbkarte von Heiko Poppe
 
 ; Geraeteversion
 ;===============
@@ -584,6 +585,16 @@ biosln	aset	biosln+disk8*16+dsk80*48;Checksize beruecks.
 ; Die Angabe der Pufferlaenge erfolgt als Exponent von 2, d.h.
 ; die Puffergroesse ist 2**dbufsz !
 
+ IF anzgide
+biosln	aset	biosln+430h+anzgide*90h	;Festplatte
+ ENDIF
+ IF rtcgun
+biosln	aset	biosln+70h
+ ENDIF
+ IF crt eq bwshp
+biosln	aset	biosln+120h
+ ENDIF
+
 	IF	dbufsz gt 7
 biosln	aset	biosln+180h+(1 shl dbufsz);Diskpuffer dazu
 	ENDIF
@@ -789,7 +800,11 @@ bszl2	equ	24+babbig	;Zeilenzahl
 bszl1	equ	16+babbig	;dito BAB1
  ELSE
 bszl2	equ	24		;Zeilenzahl
+  IF crt eq bwshp
+bszl1	equ	32		;dito 64 Zeichen je Zeile
+  ELSE
 bszl1	equ	16		;dito BAB1
+  ENDIF
  ENDIF
 bssp2	equ	80		;Spaltenzahl
 bssp1	equ	64		;dito BAB1
@@ -971,7 +986,7 @@ kritbg	equ	4ah	;(2)	;Adr. der Nutzerroutine fuer Beginn zeit-
 kriten	equ	4ch	;(2)	;Adr. Enderoutine fuer kritbg
 cpmext	equ	4eh	;(2)	;Adr. Sprungvektor CP/M-Erw.
 
- IF uhrvar
+ IF uhrvar or rtcgun
 bcduhr	equ	50h	;(3)	;HH:MM:SS (40h ist Adr. in SCP)
 ;		53h	;(3)	;DD:MM:YY
  ENDIF
@@ -1022,15 +1037,55 @@ BIOS0C: JP	conout	;CON:	Zeichen iC
 BIOS0F: jp	list	;LST:	Zeichen iC
 BIOS12: jp	punch	;PUN:	Zeichen iC
 BIOS15: jp	reader	;RDR:	Zeichen oA (solange Warten)
-BIOS18: JP	home		;./. (trk:=0)
-BIOS1B: JP	seldsk		;iC (0=A,1=B,..); oHL ^DPH
-BIOS1E: JP	settrk		;iBC
-BIOS21: JP	setsec		;iBC
-BIOS24: JP	setdma		;iBC
-BIOS27: JP	read		;oA Resultat; A=0 ok, A=1 sonst
-BIOS2A: JP	write		;oA Resultat; A=0 ok, A=1 sonst
+BIOS18:
+ IF anzgide
+	JP	h_home		;./. (trk:=0)
+ ELSE
+	JP	home		;./. (trk:=0)
+ ENDIF
+BIOS1B:
+ IF anzgide
+	JP	h_seldsk		;iC (0=A,1=B,..); oHL ^DPH
+ ELSE
+	JP	seldsk		;iC (0=A,1=B,..); oHL ^DPH
+ ENDIF
+BIOS1E:
+ IF anzgide
+	JP	h_settrk		;iBC
+ ELSE
+	JP	settrk		;iBC
+ ENDIF
+BIOS21:
+ IF anzgide
+	JP	h_setsec		;iBC
+ ELSE
+	JP	setsec		;iBC
+ ENDIF
+BIOS24:
+ IF anzgide
+	JP	h_setdma		;iBC
+ ELSE
+	JP	setdma		;iBC
+ ENDIF
+BIOS27:
+ IF anzgide
+	JP	h_read		;oA Resultat; A=0 ok, A=1 sonst
+ ELSE
+	JP	read		;oA Resultat; A=0 ok, A=1 sonst
+ ENDIF
+BIOS2A:
+ IF anzgide
+	JP	h_write		;oA Resultat; A=0 ok, A=1 sonst
+ ELSE
+	JP	write		;oA Resultat; A=0 ok, A=1 sonst
+ ENDIF
 BIOS2D: jp	listst	;LST:	Status; oA =FF bereit, =00 sonst
-BIOS30: JP	sectran		;iBC log. Sektnr (ab 0!!),
+BIOS30:
+ IF anzgide
+	JP	h_sectran		;iBC log. Sektnr (ab 0!!),
+ ELSE
+	JP	sectran		;iBC log. Sektnr (ab 0!!),
+ ENDIF
 				;iDE ^Sektor-Translate-Tabelle
 				;oHL Sektornr. fuer setsec
 
@@ -1094,6 +1149,13 @@ phyact	equ	7		;Tasten physisch in Puffer
 synsem: db	1		;bei >0 keine asynchr. Arbeit
 
 BIOS3F:
+ IF crt eq bwshp
+; SETCOLOR, FARBON und FARBOFF suchen diese Kennung genau hier
+	db	'COLBWS'
+color:	db	0		;Arbeitsfarbe
+color1:	db	0		;Arbeitsfarbe ohne intensiv
+color2:	db	0		;Grundfarbe, 0 = einfarbig
+ ENDIF
 ;=====================Ende des festen BIOS-Vektors=========================
 
  IF1 ;dphaX wird spaeter bei existierendem Geraet X <>0 gesetzt
@@ -1149,6 +1211,9 @@ DPBC:	include BIOSDPB
 diskdi	aset	diskd
 @din	aset	3
 DPBD:	include BIOSDPB
+ ENDIF
+ IF anzgide
+	include BIOSGIPB	;Tabellen und Puffer der Festplatte
  ENDIF
 
 
@@ -1239,7 +1304,11 @@ dumoh	equ	$-2
 
 	include BIOSKBD
 
+ IF crt eq bwshp
+	include BIOSBW2
+ ELSE
 	include BIOSCRT
+ ENDIF
 
  IF chdvar
 	include BIOSCHD
@@ -1320,6 +1389,9 @@ uc1i	equ	dumi
  IF hdsk
 	include BIOSHD
  ENDIF
+ IF anzgide
+	include BIOSGIDE	;Festplatte an der GIDE-Karte
+ ENDIF
  IF oss
 	include BIOSROS		;RAM-Floppy mit OSS
  ENDIF
@@ -1354,6 +1426,9 @@ uc1i	equ	dumi
 ;#############################################################
 ; Kaltstart-Initialisierungen
 ;----------------------------
+ IF anzgide
+	include BIOSGIDI	;Festplatte suchen
+ ENDIF
 	include BIOSTIMC
 	include BIOSCHDC
   IF disknb ne 0
@@ -1382,7 +1457,11 @@ uc1i	equ	dumi
 ; Kaltstart-Initialisierung, die vom Bildschirmformat abhaengen
 ;--------------------------------------------------------------
 	include BIOSCLD1	;Wiederholung mit neuem Bildschirmformat
+ IF crt eq bwshp
+	include BIOSBW2C
+ ELSE
 	include BIOSCRTC
+ ENDIF
 	include BIOSKBDC
 
 ;########################################################

@@ -83,7 +83,8 @@ in `additions/gide_a5120/`. Der Bau ist bitgleich zu den Originaldateien (`@os.c
 ## Varianten `cpa_a5120` und `cpa_pc1715` (gemeinsame Quellen)
 
 Beginn eines gemeinsamen Quellbaums für A5120, PC 1715, K8915 und PRG 710/710-1. Fertig sind
-der A5120 (`bc_a5120` mit Fehlerkorrekturen) und der PC 1715 (derselbe Kern vom 25.09.1989 mit den Treibern aus `pc_1715`). Aufbau, Korrekturen, Reihenfolge und bekannte Fehler: [doc/gemeinsame_quellen.md](doc/gemeinsame_quellen.md).
+der A5120 (`bc_a5120` mit Fehlerkorrekturen; GIDE-Platte, Uhrenbaustein und Farbkarte aus `gide_a5120` sowie die Tastatur K7672.03
+aus dem Stand von 1992 sind zuschaltbar) und der PC 1715 (derselbe Kern vom 25.09.1989 mit den Treibern aus `pc_1715`). Aufbau, Korrekturen, Reihenfolge und bekannte Fehler: [doc/gemeinsame_quellen.md](doc/gemeinsame_quellen.md).
 
 ## Installationsanleitung
 

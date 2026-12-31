@@ -213,6 +213,9 @@ coits5:
  IF kbdotp eq 3	;;K7633 annehmen
 	ld	hl,km33
  ENDIF
+ IF kbdotp eq 4	;;K7672.03 annehmen, arbeitet wie K7637
+	ld	hl,km72
+ ENDIF
 	ret
 
 ;;Lesen Statusregister fuer PIO-Tastatur
@@ -275,6 +278,17 @@ kmodt:	dw	coi37p		;;Port-Modifizierung
 	dw	coidum		;;lampen-Modifizierung
 	dw	coidum		;;gross <-> klein vertauschen
 kmodl	equ	($-kmodt)/2	;;Anzahl der Adressen
+
+ IF kbdotp eq 4
+;; k7672.03 -Tastatur (J. Felgentreu, 1992), am Anschluss kbdsci
+km72:	db	'72'
+	dw	coi37p
+	dw	coi37t
+	dw	coi37c
+	dw	coi37w
+	dw	coidum
+	dw	coidum
+ ENDIF
 
 ;; k76x4 -Tastaturen
 ;;------------------

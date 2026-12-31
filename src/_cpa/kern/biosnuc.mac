@@ -324,7 +324,7 @@ na2bpr:
  ENDIF
  ENDIF
 
- IF cpastz or uhrvar
+ IF cpastz or uhrvar or rtcgun
 	cp	pfec		;"F14": Status-Anzeige ein/aus?
 	jr	nz,stopz3	;nein
 	ld	hl,synflg
@@ -428,7 +428,7 @@ wait1z: djnz	wait1z		;1ms warten
 ;	zentral verwendete Rueckkonvertierungsroutinen
 ;************************************************************
 
- IF monitor or errvar or iobvar or uhrvar or mprot
+ IF monitor or errvar or iobvar or uhrvar or rtcgun or mprot
 
 ; Rueckkonvertieren Byte ab (HL) nach (DE)
 ; RET: 2 Zeichen ab (DE), DE zeigt auf naechstes freies Byte
@@ -596,7 +596,11 @@ setcld: ld	hl,defaul
 	or	0		;;Kaltstart-LW bei Wdhlg.
 clddev	equ	$-1
 	ld	(hl),a
+  IF anzgide
+	call	h_lwda
+  ELSE
 	call	dgetpb
+  ENDIF
 	pop	bc
 	jr	z,setcld	;;nein, auf Kaltst.-LW
 	ret			;;Sprung zum CCP
@@ -1055,7 +1059,15 @@ kaltsc: .PHASE	kaltsb
 	ld	(cjungf),a	;merken
 	pop	af
 
+ IF anzgide
+	and	07h
+	cp	4		;Urlader-EPROM meldet 4: Start von der Platte
+	jr	c,kaltgi
+	ld	a,gidelw
+kaltgi:
+ ELSE
 	and	03h
+ ENDIF
 	ld	(defaul),a	;setzen Default-Laufwerk
 	ld	(clddev),a
 

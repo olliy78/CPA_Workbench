@@ -225,6 +225,26 @@ rafmt:	db	'????? Spuren zu 256 Sektoren)'
  endif
 	db	' autom. Formaterkennung'
 	db	0dh,0ah
+ IF anzgide
+	db	'- GIDE-Karte '
+	hexout	gideadr
+	db	': '
+gitxt:	db	'                        ',0dh,0ah
+gilw:	db	'             '
+	db	'A'+gidelw,':'
+  IF anzgide gt 1
+	db	' bis ','A'+gidelw+anzgide-1,':'
+  ENDIF
+	db	', C/H/S '
+gigeo:	db	'            '
+	db	0dh,0ah
+gilwl	equ	$-gilw
+ ENDIF
+ IF rtcgun
+	db	'- Uhrenbaustein 72421 auf Adresse '
+	hexout	rtcadr
+rtclwt:	db	'   ',0dh,0ah	;'??', wenn keiner da
+ ENDIF
  if chdvar eq 0
 	db	'- OHNE LST: (Druckausgaben, Sondertasten ignoriert)!'
 	db	0dh,0ah

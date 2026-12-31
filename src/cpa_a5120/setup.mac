@@ -23,7 +23,11 @@ sysctc	equ	0ch	;System-CTC, Kanal 0
 ;	Bildschirmpuffer
 ;------------------------------------------------------------
 bsanf2	equ	0f800h		;Anfang Bildschirmpuffer BAB2
+ IF crt eq bwshp
+bsanf1	equ	bsanf2		;64 Zeichen je Zeile: 32 Zeilen
+ ELSE
 bsanf1	equ	bsanf2+400h	;Anfang Bildschirmpuffer BAB1
+ ENDIF
 crtbfl	aset	800h		;benoetigter Bildschirmpuffer im Haupt-RAM
 				;400h/800h, wenn Bildschirm nicht weggeschaltet
 				;0   , wenn Bildschirm nicht im Haupt-RAM,
@@ -192,6 +196,7 @@ kbdotp	equ	0 ;Typ der Tast. die keinen Typcode liefert:
 ;			=1 fuer K7604
 ;			=2 fuer DEG-Spezialtastatur am IIR
 ;			=3 fuer K7633 an AUP 062-8531
+;			=4 fuer K7672.03
 typc3s	equ	010h	;Sondertastatur IH Mittweida (modif. K7634)
 typc34	equ	0a0h	;K7634 ausser K7634.54
 typ80	equ	36	;K7636-Familie
@@ -223,3 +228,18 @@ umlaut	equ	1; 0	;=1 mit Umcodierungsmoeglichkeit
 			;=0 ohne	-"-
 zsuml	equ	1; 0	;Belegegung durch Koll. Geiler, IH Mittweida
 zsibm	equ	0; 1	;Belegung fuer ersatzweisen IBM-Zeichensatz
+
+;------------------------------------------------------------
+;	Zusaetze: GIDE-Karte und Farbkarte
+;------------------------------------------------------------
+anzgide	equ	0	;0..8 Laufwerke der GIDE-Platte zu 8 MByte
+gideadr	equ	0d0h	;Basisadresse der GIDE-Karte
+hdtim	equ	1	;1..10 s auf das Anlaufen der Platte warten
+rtcgun	equ	0	;=1: Uhrzeit vom Uhrenbaustein 72421 der GIDE-Karte
+			;    (dann uhrvar=0)
+rtcadr	equ	gideadr+5
+bwsport	equ	0f1h	;Farbkarte: Betriebsart
+bwscr	equ	0f2h	;Farbkarte: Bit 0 schaltet Zeichen-/Farbspeicher um,
+			;Bit 1 meldet 80 Zeichen je Zeile
+bwshz	equ	10001010b ;Farben: Bit 6-4 Hintergrund, 2-0 Zeichen (jeweils
+			;blau, gruen, rot), Bit 7 und 3 intensiv

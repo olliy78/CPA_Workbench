@@ -162,6 +162,37 @@ def _nanos_karten(opt, wert):
         yield f'NANOS: {anzahl} Karten brauchen {anzahl} verschiedene Adressen'
 
 
+def _gide_adresse(opt, wert):
+    """Die GIDE-Karte belegt 16 Adressen; dort darf keine andere gewählte Karte liegen."""
+    if 'SYSTEM_GIDEADR' not in opt or not (
+            wert('SYSTEM_RTCGUNX') == 'y'
+            or any(wert(f'SYSTEM_ANZGIDE_{n}') == 'y' for n in range(1, 9))):
+        return
+    feld, text = opt['SYSTEM_GIDEADR'], wert('SYSTEM_GIDEADR')
+    if _port(text):
+        return                                              # schon beim Feld selbst gemeldet
+    basis = int(text.rstrip('hH') or '0', 16)
+    if not basis or basis % 16:
+        yield f'{feld.label}: „{text}“ geht nicht, die letzte Ziffer muss 0 sein, z. B. 0d0h'
+        return
+    karten = []                                             # (Name, erste Adresse, Anzahl)
+    if wert('SYSTEM_RAMDISK_NANOS') == 'y':
+        anzahl = next((i for i in range(1, 5) if wert(f'SYSTEM_NANOS_{i}') == 'y'), 1)
+        for i in range(1, anzahl + 1):
+            adresse = wert(f'SYSTEM_NANOS_ADR{i}')
+            if not _nanos(adresse):
+                karten.append((f'NANOS-Karte {i}', int(adresse.rstrip('hH'), 16), 8))
+    if wert('SYSTEM_RAMDISK_RAF') == 'y':
+        karten.append(('RAF-Karte', 0x88, 8))
+    if wert('SYSTEM_RAMDISK_EM256') == 'y':
+        karten.append(('EM256-Karte', 0xA8, 8))
+    if wert('SYSTEM_CRT_BWSHP') == 'y':
+        karten.append(('Farbkarte', 0xF1, 2))
+    for name, anfang, laenge in karten:
+        if anfang < basis + 16 and basis < anfang + laenge:
+            yield f'{feld.label}: „{text}“ belegt schon die {name}'
+
+
 def pruefe(kconfig, config):
     """Was an der Konfiguration nicht geht, als Liste fertiger Sätze (leer = in Ordnung)."""
     opt = {c.name: c for c in optionen(kconfig)}
@@ -188,4 +219,5 @@ def pruefe(kconfig, config):
                            f'{cfg.nicht_mit[1]}')
     maengel += _geraete(opt, wert)
     maengel += _nanos_karten(opt, wert)
+    maengel += _gide_adresse(opt, wert)
     return maengel

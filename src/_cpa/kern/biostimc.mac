@@ -34,3 +34,16 @@ tim5zk	equ	(5*100*cpuclk)/256	;;Zeitkonstante 5 ms
 	ld	a,1000/5		;;zk fuer 1s
 	out	(sysctc+tim1ct),a
  ENDIF
+ IF rtcgun
+
+;; Uhrenbaustein der GIDE-Karte da?
+	ld	bc,0d00h+rtcadr
+	in	a,(c)
+	inc	a
+	jr	nz,rtcda	;;ja
+	ld	hl,rtclwt+1
+	ld	(hl),'?'
+	inc	hl
+	ld	(hl),'?'
+rtcda:
+ ENDIF

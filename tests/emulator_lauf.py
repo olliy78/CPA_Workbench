@@ -7,6 +7,10 @@ CPA_EMU_ZEILEN: Textzeilen auf dem Schirm (Vorgabe 24)
 CPA_EMU_UHR: Antwort auf die erste Frage nach der Uhrzeit: "ESC" oder "WARTEN" (nichts tun).
     PC 1715: beides schaltet auf das andere Bildschirmformat um, danach wird erneut gefragt.
 
+<image.hfe> "-": ohne Diskette, das System startet von der GIDE-Platte und meldet sich mit C>.
+<befehl> "programm|antwort|antwort": die Antworten folgen im Abstand von 12 s; ein einzelnes
+    Zeichen ohne ENTER.
+
 Ausgabe: JSON-Liste, je Befehl der Bildschirmtext danach (Eintrag 0: nach dem Start).
 """
 
@@ -77,12 +81,13 @@ def bis_eingabe():
 
 
 e = K1520Emulator(machine=maschine, **json.loads(os.environ.get('CPA_EMU_AUSBAU', '{}')))
-if not e.mount_disk(0, image, format_, False):
+if image != '-' and not e.mount_disk(0, image, format_, False):
     sys.exit(e.last_error())
 e.power_on()
 # Der kleine Bildschirm zeigt im falschen Format nur den Anfang der Startmeldung, dort fehlt „HH:MM“.
+prompt = 'C>' if image == '-' else 'A>'
 frage = 'Uhrzeit' if 'CPA_EMU_UHR' in os.environ else 'HH:MM'
-if bis(400_000_000, frage, 'A>') == frage:              # je nach BIOS: Frage nach der Uhrzeit
+if bis(400_000_000, frage, prompt) == frage:              # je nach BIOS: Frage nach der Uhrzeit
     if 'CPA_EMU_UHR' in os.environ:
         e.run(2_000_000)
         if os.environ['CPA_EMU_UHR'] == 'ESC':
@@ -92,12 +97,16 @@ if bis(400_000_000, frage, 'A>') == frage:              # je nach BIOS: Frage na
             e.run(27_000_000)                           # 11 s
         bis(200_000_000, 'HH:MM')
     stelle_uhr()
-    bis(200_000_000, 'A>')
+    bis(200_000_000, prompt)
 e.run(2_000_000)
 schirme = [schirm()]
 for befehl in befehle:
-    tippe(befehl)
+    programm, *antworten = befehl.split('|')
+    tippe(programm)
     e.run(30_000_000)
+    for antwort in antworten:
+        druecke(ord(antwort)) if len(antwort) == 1 else tippe(antwort)
+        e.run(30_000_000)
     bis_eingabe()
     schirme.append(schirm())
 json.dump(schirme, sys.stdout)

@@ -217,3 +217,7 @@ upl1	equ	1		;14 mit  Unterstreichen BAB1
 				;*** 1 ohne Unterstreichen
 zs2var	equ	0	;=1, wenn Umschaltung 2. Zeichensatz zu unterst.
 			;=0 sonst
+
+; Zusaetze nur am A5120
+anzgide	equ	0
+rtcgun	equ	0
