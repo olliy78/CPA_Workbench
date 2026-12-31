@@ -80,7 +80,9 @@ e = K1520Emulator(machine=maschine, **json.loads(os.environ.get('CPA_EMU_AUSBAU'
 if not e.mount_disk(0, image, format_, False):
     sys.exit(e.last_error())
 e.power_on()
-if bis(400_000_000, 'HH:MM', 'A>') == 'HH:MM':          # je nach BIOS: Frage nach der Uhrzeit
+# Der kleine Bildschirm zeigt im falschen Format nur den Anfang der Startmeldung, dort fehlt „HH:MM“.
+frage = 'Uhrzeit' if 'CPA_EMU_UHR' in os.environ else 'HH:MM'
+if bis(400_000_000, frage, 'A>') == frage:              # je nach BIOS: Frage nach der Uhrzeit
     if 'CPA_EMU_UHR' in os.environ:
         e.run(2_000_000)
         if os.environ['CPA_EMU_UHR'] == 'ESC':

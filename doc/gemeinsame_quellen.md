@@ -25,10 +25,9 @@ Regeln:
 
 ## Reihenfolge
 
-1. **A5120 aufteilen** – erledigt. `cpa_a5120` ergibt dieselbe `@os.com` wie `bc_a5120`; das prüft
-   `test_gemeinsame_quellen_ergeben_noch_bc_a5120`. Mit der ersten Korrektur am Kern fällt dieser Test weg.
-2. **Fehler im Kern beheben** (Liste unten), danach die zugehörigen Sperren in der `Kconfig.system` entfernen.
-3. **PC 1715** – fehlende Treiber aus `pc_1715`. Maßstab sind die Tests im Emulator, nicht die Bytegleichheit.
+1. **A5120 aufteilen** – erledigt. Der Stand `4ae2f1d` ergibt in 71 Konfigurationen dieselbe `@os.com` wie `bc_a5120`.
+2. **Fehler im Kern beheben** – erledigt bis auf die unten genannten Reste.
+3. **PC 1715** – erledigt als `cpa_pc1715`. Maßstab sind die Tests im Emulator, nicht die Bytegleichheit.
 4. **K8915**, zuerst V3, dann Generation 2.
 5. **PRG 710-1**, dann **PRG 710**.
 6. **GIDE** und Farbbildschirm als zuschaltbare Zusätze für den A5120.
@@ -39,9 +38,9 @@ Regeln:
 |---|---|---|
 | Kern, Druckertreiber, RAM-Floppys, `dskt` | `bc_a5120` | `dskt` enthält die Zweige für den PC 1715 schon |
 | Floppy im DMA-Betrieb mit zweiter CPU (`dskp`, `dskc`) | `bc_a5120` | nur K2526 mit K5120/K5122 |
-| Floppy ohne zweite CPU (`/WAIT`) | `pc_1715`, `biopdskp.mac` | Vorlage auch für K8915 und PRG; laut Kopf der Datei auf der AMF-Karte bis auf das umgekehrte Signal MKE gleich |
-| Bildschirm und Tastatur PC 1715 (`crt`, `crtc`, `kbd`, `kbdc`) | `pc_1715` | eigene Dateien, zu verschieden für Zweige |
-| Statuszeile, Uhr, Bildschirmwechsel, Lampen | `pc_1715` | einzeln in `tim`, `nuc`, `cld3` einarbeiten |
+| Floppy ohne zweite CPU (`/WAIT`) | `pc_1715`, `biopdskp.mac`, `biopdskc.mac` | liegt in `src/cpa_pc1715`; Vorlage auch für K8915 und PRG; laut Kopf der Datei auf der AMF-Karte bis auf das umgekehrte Signal MKE gleich |
+| Bildschirm und Tastatur PC 1715 (`crt`, `crtc`, `kbd`, `kbdc`) | `pc_1715` | eigene Dateien in `src/cpa_pc1715`, zu verschieden für Zweige |
+| Statuszeile, Uhr, Bildschirmwechsel, Lampen | `bc_a5120` | die Zweige `cpu eq c1715` waren im Kern schon vorhanden |
 | GIDE (`gide`, `gipb`), Farbe (`bw2`, `bw2c`), RTC 72421 | `gide_a5120` | die Änderungen an `nuc`, `tim`, `cld3`, `chk` sind klein und stehen schon in `if` |
 | Stand 15.06.1992 | `bc_a5120_920615` | älterer Zweig von 1987; noch nicht im Einzelnen auf übernehmenswerte Teile durchgesehen |
 
@@ -69,16 +68,34 @@ Folgen für den Entwurf:
 - **K8915 Generation 1** kennt der Emulator nicht (kein EPROM-Abzug), sie bliebe ungetestet.
 - **Systemdiskette:** Bootsektor und Ladeweg von K8915 und PRG sind noch zu klären, der Builder kennt nur A5120 und PC 1715.
 
-## Bekannte Fehler in den übernommenen Quellen
+## PC 1715: Unterschiede zu `pc_1715`
+
+- Kern vom 25.09.1989 statt 24.05.1988, dazu CCP von 1989 und BDOS von 1988; CPABAS und Bootkopf sind die des PC 1715.
+- Neu: Uhr auch mit Sekunden und Datum, Warmstart durch Neustart, Monitor ohne STOP-Funktion, alle Druckertreiber.
+- IBM-Disketten werden immer erkannt, der Schalter `ibmfrm` entfällt.
+- CTC-Kanal 2 merkt sich das Bildschirmformat über einen Neustart. Der große Bildschirm schreibt jetzt 80H statt 0 (Programme
+  prüfen nur Bit 6). Eine gelesene 0 heißt: Der Merker ist beim Rücksetzen verloren gegangen, dann gilt das eingestellte Format.
+- STOP und Monitor-Taste leeren den Tastaturpuffer sofort, wie am A5120.
+
+## Korrekturen gegenüber `bc_a5120`
+
+| Stelle | Fehler | Korrektur |
+|---|---|---|
+| `biosnuc.mac`, Neustart | Das System hing nach `wbootv=1`, ebenso bei `wbootv=3` ohne RAM-Floppy: Der Index-Interrupt der Floppy traf bei laufendem Motor das Lade-ROM | Interrupts von Floppy, PIO-Drucker und Kopplung vorher sperren |
+| `biosnuc.mac` | Monitor ohne STOP-Funktion übersetzte nicht (`stpstk` fehlte) | Routine nur noch mit STOP-Funktion; sonst ruft sie niemand |
+| `bioscdrv.mac` | Tippfehler `cdtcd1`; Typ 2 wurde nur für Drucker 1 erkannt | berichtigt |
+| `bioscsib.mac` | Treiber für Strombauch wartete endlos (`jr` statt `jr z`) | berichtigt |
+| `biosch54.mac` | Tippfehler `ltspst` | berichtigt |
+| PIO-Druckertreiber | gleiche Marken, nur ein Treiber je BIOS | eigene Marken je Treiber: `cd5…`, `cd6…`, `cd7…`, `cd9…`, `cdh54…` |
+
+Die Druckertreiber sind übersetzt und das System startet damit; an einem Drucker geprüft sind sie nicht.
+
+## Bekannte Reste
 
 | Stelle | Fehler |
 |---|---|
-| `biosnuc.mac` | Monitor ohne STOP-Funktion: `stpstk` fehlt |
-| `bioscdrv.mac` | Tippfehler `cdtcd1` |
-| `bioscsib.mac` | Treiber für Strombauch übersetzt nicht |
-| `biosch54.mac` | `ltspst` nicht vereinbart |
-| `bioscpio.mac`, `bioscp54.mac`, `bioscp56.mac` | gleiche Marken, nur ein PIO-Treiber je BIOS |
-| Warmstart | `wbootv=1` hängt, `wbootv=4` ist mit `dbufsz=7` untauglich |
-| Speicher | 32 K startet nicht |
-| Disketten | mit `format=0` ist die Startdiskette nicht lesbar |
-| nur PC 1715 | Umlaute (`umlumc` fehlt), OSS-Treiber fehlen, PIO-Drucker 5 und 6 |
+| Druckertreiber 7 und 8 | nicht gemeinsam: gleicher Treiber, umgekehrte Signale |
+| Warmstart | `wbootv=4` braucht `@CCP.COM`, die Datei gibt es nicht; nicht im Systemmenü |
+| Diskettenpuffer | `dbufsz=7` startet nicht; nicht im Systemmenü |
+| Speicher | 32 K startet nicht, bleibt gesperrt |
+| nur PC 1715 | Umlaute und OSS-Karte nicht unterstützt: im Bildschirmtreiber fehlt die Umkodierung, zur Karte am PC 1715 fehlen Angaben |

@@ -457,10 +457,9 @@ choice
             Schnell, belegt 2 KByte.
     config SYSTEM_WARMSTART_KALT
         bool "durch Neustart des Systems"
-        gesperrt "das System kann nach einem Programm hängen bleiben"
         help
             source=setup.mac wbootv=1
-            2 KByte mehr Programmspeicher.
+            2 KByte mehr Programmspeicher. Lädt nach jedem Programm das ganze System neu, langsam.
     config SYSTEM_WARMSTART_DISK
         bool "von Diskette (@OS.COM)"
         help
@@ -471,7 +470,7 @@ choice
         nicht_mit SYSTEM_RAMDISK_NONE "der CCP läge auf dem Laufwerk M:"
         help
             source=setup.mac wbootv=3
-            1,75 KByte mehr Programmspeicher. Nur mit eingebauter Karte wählen, sonst kann das System hängen bleiben.
+            1,75 KByte mehr Programmspeicher. Ohne eingebaute Karte startet das System nach jedem Programm neu.
 endchoice
 endmenu
 
@@ -508,7 +507,6 @@ config SYSTEM_FORMATBOOT
 config SYSTEM_MONITOR
     bool "BIOS-Monitor"
     default n
-    braucht SYSTEM_STOP_FUNCTION "beide benutzen denselben Stack"
     help
         source=setup.mac monitor=1
         Speicher und Register jederzeit per Monitor-Taste ansehen.
@@ -558,12 +556,12 @@ menu "Drucker und Kopplung"
 
 config SYSTEM_SERIAL_IOBTTY
     string "Drucker 1: Übertragung (iobtty)"
-    pruefe schnittstelle
+    pruefe schnittstelle_alle
     help
         source=setup.mac iobtty=hexstring
-        0 = kein Drucker, 00005 bis 00008 = PIO-Drucker, sonst fünf Ziffern, z. B. 01811:
+        0 = kein Drucker, 00005 bis 00009 = PIO-Drucker, sonst fünf Ziffern, z. B. 01811:
         Parität (0 keine, 1 ungerade, 2 gerade), Stoppbits (1, 2, 3 = 1,5), Datenbits (5–8),
-        Baud (1 = 9600, 2 = 4800, 3 = 2400, 4 = 1200 … 9 = 75), Protokoll (0 DC1/DC3, 1 DTR/DSR, 3 DTR/CTS).
+        Baud (1 = 9600, 2 = 4800, 3 = 2400, 4 = 1200 … 9 = 75), Protokoll (0 DC1/DC3, 1 DTR/DSR, 2 Strombauch, 3 DTR/CTS).
 
 config SYSTEM_SERIAL_TTYDAT
     string "Drucker 1: Datenport (ttydat)"
@@ -595,7 +593,7 @@ config SYSTEM_SERIAL_TTYCTR
 
 config SYSTEM_SERIAL_IOBLPT
     string "Drucker 2: Übertragung (ioblpt)"
-    pruefe schnittstelle
+    pruefe schnittstelle_alle
     help
         source=setup.mac ioblpt=hexstring
         Wie bei Drucker 1.

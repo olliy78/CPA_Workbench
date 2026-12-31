@@ -13,7 +13,7 @@ from conftest import PROJEKT
 from cpa_kconfig_parser import KconfigChoice, KconfigMenu, parse_kconfig
 from cpa_regeln import optionen, pruefe
 
-VARIANTEN = ['bc_a5120', 'bc_a5120_920615', 'cpa_a5120', 'gide_a5120', 'pc_1715']
+VARIANTEN = ['bc_a5120', 'bc_a5120_920615', 'cpa_a5120', 'cpa_pc1715', 'gide_a5120', 'pc_1715']
 
 PORTS = {'V24': ('50h', '51h', '0ch', '0ch'), 'IFSS': ('5eh', '5fh', '58h', '58h'),
          'IFSS2': ('52h', '53h', '0ch', '0ch'), 'PIO': ('54h', '56h', '0', '0'),
@@ -39,6 +39,12 @@ DRUCKER = [{**geraet('TTY', *t), **geraet('LPT', *p)} for t, p in (
     (('00006', 'PIO'), ('00006', 'PIO')),
     (('00007', 'PIO'), ('00008', 'PIO')),
     (('00008', 'PIO'), ('00007', 'PIO')))]
+DRUCKER_ALLE = DRUCKER[:-2] + [{**geraet('TTY', *t), **geraet('LPT', *p)} for t, p in (
+    (('00005', 'PIO'), ('00006', 'PIO')),
+    (('00007', 'PIO'), ('00009', 'PIO')),
+    (('00009', 'PIO'), ('00008', 'PIO')),
+    (('11742', 'IFSS'), ('00005', 'PIO')),
+    (('01811',), ('11742', 'IFSS')))]
 UC1 = [geraet('UC1', '0'), geraet('UC1', '01811'), geraet('UC1', '11710', 'IFSS2'),
        geraet('UC1', '01813')]
 DRUCKER_1715 = [{**geraet('TTY', *t), **geraet('LPT', *p)} for t, p in (
@@ -48,6 +54,11 @@ DRUCKER_1715 = [{**geraet('TTY', *t), **geraet('LPT', *p)} for t, p in (
     (('11710', 'P-IFSSA'), ('01811', 'P-DRUCKER')),
     (('00007', 'PIO'), ('00008', 'PIO')),
     (('00008', 'PIO'), ('01811', 'P-DRUCKER')))]
+DRUCKER_1715_ALLE = DRUCKER_1715[:-2] + [{**geraet('TTY', *t), **geraet('LPT', *p)} for t, p in (
+    (('00005', 'PIO'), ('00006', 'PIO')),
+    (('00007', 'PIO'), ('00009', 'PIO')),
+    (('00008', 'PIO'), ('01811', 'P-DRUCKER')),
+    (('01811', 'P-DRUCKER'), ('11742', 'P-IFSSA')))]
 # Die Kopplung braucht einen Kanal B.
 UC1_1715 = [geraet('UC1', '0'), geraet('UC1', '01811', 'P-V24'), geraet('UC1', '11710', 'P-IFSSB')]
 NANOS = [{f'SYSTEM_NANOS_ADR{i}': a for i, a in enumerate(satz, 1)}
@@ -78,7 +89,9 @@ def _faktoren(kconfig, variante):
                 faktoren.append([{e.name: w} for w in ((None,) if e.gesperrt else ('y', None))])
     sammle(kconfig.children)
     opt = {o.name: o for o in optionen(kconfig)}
-    geraete = [DRUCKER_1715, UC1_1715] if variante == 'pc_1715' else [DRUCKER, UC1]
+    alle = variante.startswith('cpa_')
+    geraete = ([DRUCKER_1715_ALLE if alle else DRUCKER_1715, UC1_1715] if variante.endswith('1715') else
+               [DRUCKER_ALLE if alle else DRUCKER, UC1])
     for f in geraete + TEXTE:                             # nur Felder, die es in dieser Variante gibt
         if set(f[0]) <= set(opt):
             ohnehin = set(pruefe(kconfig, {}))  # nicht jede Variante hat alle Druckertreiber

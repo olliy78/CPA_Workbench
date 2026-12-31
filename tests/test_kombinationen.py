@@ -81,7 +81,7 @@ def test_kombination(bauplatz, variante, nr):
     python, haupt = emulator
     wurzel = os.path.dirname(os.path.dirname(os.path.dirname(haupt)))
     ausbau = {'drive_types': laufwerke(config)}
-    karten = KARTEN_1715 if variante == 'pc_1715' else KARTEN
+    karten = KARTEN_1715 if variante.endswith('1715') else KARTEN
     for option, karte in karten.items():
         if config.get(option) == 'y':
             ausbau.update(karte)
@@ -98,9 +98,10 @@ def test_kombination(bauplatz, variante, nr):
         gide = gide and ausbau['gide']['abbild'] is not None
     # Erstes GIDE-Laufwerk: nach den Diskettenlaufwerken, frühestens C:.
     c = 'CDE'[max(4 - ausbau['drive_types'].count('none'), 2) - 2]
-    # Ohne Karte wird der Warmstart zum Kaltstart, und der kann hängen. Karten, die der
+    # Ohne Karte wird der Warmstart zum Kaltstart, und der kann hängen (nicht in src/_cpa). Karten, die der
     # Emulator nicht kennt, lassen sich in dieser Einstellung nur bis dahin prüfen.
     ohne_warmstart = (config.get('CONFIG_SYSTEM_WARMSTART_RAM') == 'y'
+                      and not variante.startswith('cpa_')
                       and not any(config.get(k) == 'y' for k in karten))
     lauf = subprocess.run(
         [python, PROJEKT / 'tests' / 'emulator_lauf.py',

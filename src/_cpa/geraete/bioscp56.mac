@@ -247,21 +247,21 @@ lch0a:
 
 cdp56s:	ld	a,(ix+ltpst)	;Status
 	bit	1,a		;senderseitig blockiert?
-	jr	nz,cdpsr	;ja, frei rueckmelden
+	jr	nz,cd7sr	;ja, frei rueckmelden
 	bit	3,a		;schon mal frei gemeldet?
-	jr	nz,cdpsr1	;ja, Bereitsch.abfrage nur einmal moeglich!
+	jr	nz,cd7sr1	;ja, Bereitsch.abfrage nur einmal moeglich!
 	or	a		;initialisiert?
 	JR	NZ,CDPS0
-	call	z,cdpini	;nein
-	JR	CDPSR
+	call	z,cd7ini	;nein
+	JR	cd7sr
 CDPS0:	ld	c,(ix+ltpsd+1)
 	in	a,(c)
 	and	80h		;end?
  IF cdtn56
 	xor	80h		;Bit umklappen
  ENDIF
-cdpsr:	set	3,(ix+ltpst)	;frei, Status nicht neu abfragen
-cdpsr1:	ld	a,0ffh
+cd7sr:	set	3,(ix+ltpst)	;frei, Status nicht neu abfragen
+cd7sr1:	ld	a,0ffh
 	ret	nz		;senderseitig frei
 	res	3,(ix+ltpst)	;nicht frei
 	inc	a		;a:=00, ret z
@@ -271,7 +271,7 @@ cdpsr1:	ld	a,0ffh
 ; (Re-)Initialisierung
 ; IX auf Steuertabelle
 
-cdpini:
+cd7ini:
 	set	0,(ix+ltpst)	;Sender ist initialisiert
 	push	ix
 	pop	hl
@@ -320,8 +320,8 @@ lout:	IF	cdtn56
 	out	(c),a		;ruf ein
 	res	3,(ix+ltpst)	;Status neu abfragen
 loutw3:
-lout1:	call	cdp56s	;end?
-	jr	z,lout1	;nein
+cd7ou1:	call	cdp56s	;end?
+	jr	z,cd7ou1	;nein
 	IF	cdtn56
 	set	3,a
 	ENDIF

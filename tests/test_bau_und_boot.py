@@ -27,21 +27,13 @@ def disktool(projekt, *args):
 def test_bau(gebaut, variante):
     projekt, zeilen = gebaut(variante)
     build = projekt / 'ergebnis'
-    groesse = 819200 if variante == 'pc_1715' else 813824
+    groesse = 819200 if variante.endswith('1715') else 813824
     assert (build / 'cpadisk.img').stat().st_size == groesse
     assert (build / 'cpadisk.hfe').read_bytes()[:8] in (b'HXCPICFE', b'HXCHFEV3')
     assert 10_000 < (build / '@os.com').stat().st_size < 20_000
     assert (build / 'bios.prn').stat().st_size > 100_000
     assert (build / 'k2526ul4.bin').exists() == (variante == 'gide_a5120')
     assert not [z for z in zeilen if z.startswith(('[FEHLER]', '[WARNUNG]'))]
-
-
-@pytest.mark.bau
-@je_variante(['cpa_a5120'])
-def test_gemeinsame_quellen_ergeben_noch_bc_a5120(gebaut, variante):
-    """Die Aufteilung selbst ändert nichts.  Mit der ersten Korrektur am Kern fällt dieser Test weg."""
-    neu, alt = (gebaut(v)[0] / 'ergebnis' / '@os.com' for v in (variante, 'bc_a5120'))
-    assert neu.read_bytes() == alt.read_bytes()
 
 
 @pytest.mark.bau
@@ -87,26 +79,29 @@ def pruefe_bootkopf(build):
 
 
 @pytest.mark.bau
-@je_variante(['pc_1715'])
+@je_variante(['pc_1715', 'cpa_pc1715'])
 def test_bootkopf_laedt_das_ganze_system(gebaut, variante):
     projekt, _ = gebaut(variante)
     pruefe_bootkopf(projekt / 'ergebnis')
 
 
-def starte_1715(projekt, werte, *befehle, maschine='pc1715', ausbau=None, **umgebung):
-    """Schalter der biop.mac ändern, bauen, starten; liefert die Bildschirme."""
+beide_1715 = pytest.mark.parametrize('variante', ['pc_1715', 'cpa_pc1715'])
+
+
+def starte_1715(projekt, variante, werte, *befehle, maschine='pc1715', ausbau=None, **umgebung):
+    """Schalter in den Quellen ändern, bauen, starten; liefert die Bildschirme."""
     from conftest import PROJEKT
     emulator = CPABuilder(str(PROJEKT), log_callback=lambda _: None).find_disktool_app()
     if emulator is None:
         pytest.skip('k1520emu nicht gefunden (../a5120emu oder $K1520_HOME)')
     python, haupt = emulator
-    quelle = projekt / 'src' / 'pc_1715' / 'biop.mac'
+    quelle = projekt / 'src' / variante / ('biop.mac' if variante == 'pc_1715' else 'setup.mac')
     text = quelle.read_bytes()
     for name, wert in werte.items():
         text, anzahl = re.subn(rb'(?im)^(%s[ \t]+equ[ \t]+)\w+' % name.encode(), rb'\g<1>%d' % wert, text)
         assert anzahl == 1, name
     quelle.write_bytes(text)
-    CPABuilder(str(projekt), log_callback=lambda _: None).build('diskimagehfe', bau_config('pc_1715'))
+    CPABuilder(str(projekt), log_callback=lambda _: None).build('diskimagehfe', bau_config(variante))
     lauf = subprocess.run(
         [python, PROJEKT / 'tests' / 'emulator_lauf.py', os.path.dirname(os.path.dirname(os.path.dirname(haupt))),
          maschine, 'cpa800', projekt / 'build' / 'cpadisk.hfe', *befehle],
@@ -117,10 +112,11 @@ def starte_1715(projekt, werte, *befehle, maschine='pc1715', ausbau=None, **umge
 
 
 @pytest.mark.boot
-def test_pc1715_startet_mit_mehr_als_104_saetzen(projekt):
+@beide_1715
+def test_pc1715_startet_mit_mehr_als_104_saetzen(projekt, variante):
     """Mit Monitor ist @os.com länger, als die Vorlage des Bootkopfs vorsieht."""
     vorlage = (projekt / 'prebuilt' / 'pc_1715' / 'bootsec.bin').read_bytes()
-    schirme = starte_1715(projekt, {'monitor': 1}, 'dir @os.com')
+    schirme = starte_1715(projekt, variante, {'monitor': 1}, 'dir @os.com')
     build = projekt / 'build'
     assert (build / '@os.com').stat().st_size > 104 * 128
     assert (projekt / 'prebuilt' / 'pc_1715' / 'bootsec.bin').read_bytes() == vorlage
@@ -130,8 +126,9 @@ def test_pc1715_startet_mit_mehr_als_104_saetzen(projekt):
 
 @pytest.mark.boot
 @pytest.mark.parametrize('paritaet', [0, 1, 2])
-def test_pc1715_ram_floppy_raf(projekt, paritaet):
-    schirme = starte_1715(projekt, {'raf': 1, 'rafpar': paritaet}, 'pip m:=pip.com', 'dir m:', 'm:pip b.com=pip.com',
+@beide_1715
+def test_pc1715_ram_floppy_raf(projekt, variante, paritaet):
+    schirme = starte_1715(projekt, variante, {'raf': 1, 'rafpar': paritaet}, 'pip m:=pip.com', 'dir m:', 'm:pip b.com=pip.com',
                           'dir m:', ausbau={'raf': 'raf128'})
     assert re.search(r'M: PIP +COM', schirme[2].upper().rsplit('>', 2)[-2])
     # PIP von M: geladen und gelaufen: Lesen und Schreiben stimmen überein.
@@ -141,10 +138,11 @@ def test_pc1715_ram_floppy_raf(projekt, paritaet):
 @pytest.mark.boot
 @pytest.mark.parametrize('bab, babdyn, uhr, maschine', [
     (2, 0, 'ESC', 'pc1715-k7221'), (1, 0, 'ESC', 'pc1715'), (2, 10, 'WARTEN', 'pc1715-k7221')])
-def test_pc1715_wechselt_das_bildschirmformat(projekt, bab, babdyn, uhr, maschine):
+@beide_1715
+def test_pc1715_wechselt_das_bildschirmformat(projekt, variante, bab, babdyn, uhr, maschine):
     """Die Diskette ist für den anderen Bildschirm eingestellt; nach dem Wechsel stehen die Zeilen richtig."""
     zeilen = 16 if maschine == 'pc1715-k7221' else 24
-    schirm = starte_1715(projekt, {'bab': bab, 'babdyn': babdyn}, 'dir @os.com', maschine=maschine,
+    schirm = starte_1715(projekt, variante, {'bab': bab, 'babdyn': babdyn}, 'dir @os.com', maschine=maschine,
                          CPA_EMU_UHR=uhr, CPA_EMU_ZEILEN=str(zeilen))[-1].splitlines()
     assert [z for z in schirm if z.strip()][-1].rstrip() == 'A>'
     assert any(z.startswith('A: @OS') for z in schirm)
@@ -152,7 +150,8 @@ def test_pc1715_wechselt_das_bildschirmformat(projekt, bab, babdyn, uhr, maschin
 
 #: Variante → Maschine und Diskettenformat des Emulators
 MASCHINEN = {'bc_a5120': ('a5120', 'cpa780'), 'bc_a5120_920615': ('a5120', 'cpa780'),
-             'gide_a5120': ('a5120', 'cpa780'), 'cpa_a5120': ('a5120', 'cpa780'), 'pc_1715': ('pc1715', 'cpa800')}
+             'gide_a5120': ('a5120', 'cpa780'), 'cpa_a5120': ('a5120', 'cpa780'), 'pc_1715': ('pc1715', 'cpa800'),
+             'cpa_pc1715': ('pc1715', 'cpa800')}
 
 
 @pytest.mark.boot

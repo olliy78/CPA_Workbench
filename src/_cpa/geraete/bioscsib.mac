@@ -18,7 +18,7 @@ cdsibw:	ld	l,1
 	out	(c),l
 	in	l,(c)
 	bit	0,l		;alle Zeichen gesendet?
-	jr	cdsibw		;nein
+	jr	z,cdsibw	;nein
 	dec	h		;CTC auf 2400bd
 cdsibc:	ld	c,(ix+ltpcs)	;CTC Sendetakt
 	ld	l,5		;neue Zeitkonstante

@@ -4,6 +4,10 @@
 	or	a		;wiederholter Kaltstart?
 	jr	z,njung1	;nein
 	in	a,(sysctc+2)	;sonst CTC-Wert setzen
+; CPABAS hat den Kanal zurueckgesetzt. Bleibt der Zaehlerstand dabei nicht
+; erhalten, liest man 0: dann gilt das eingestellte Format.
+	or	a
+	jr	z,njung1
 	ld	(babfrm),a	;als Bildschirmformat
 njung1:
 

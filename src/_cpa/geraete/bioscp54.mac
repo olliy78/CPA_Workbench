@@ -13,17 +13,17 @@ cdp54o:
 	or	a		;nop?
 	ret	z		;ja, ignorieren
 	cp	0ah		;gueltiges zeichen?
-	jr	c,loutw3	;nein
+	jr	c,cd6ou3	;nein
 	cp	10h
-	jr	c,loutw4	;0a .. 0f gueltig 
+	jr	c,cd6ou4	;0a .. 0f gueltig 
 	cp	20h
-	jr	c,loutw3
+	jr	c,cd6ou3
 	cp	60h		;fuehrt zu druckerfehlern
-	jr	z,loutw3
+	jr	z,cd6ou3
 	cp	7bh
-	jr	c,loutw4
-loutw3:	ld	a,'^'		;ungueltiges zeichen
-loutw4:	ld	c,(ix+ltpsd)
+	jr	c,cd6ou4
+cd6ou3:	ld	a,'^'		;ungueltiges zeichen
+cd6ou4:	ld	c,(ix+ltpsd)
 	cpl
 	out	(c),a
 	ld	c,(ix+ltpsc)
@@ -38,17 +38,17 @@ loutw4:	ld	c,(ix+ltpsd)
 
 cdp54s:	ld	a,(ix+ltpst)	;Status
 	bit	1,a		;senderseitig blockiert?
-	jr	nz,cdpsr1	;ja, frei rueckmelden
+	jr	nz,cd6sr1	;ja, frei rueckmelden
 	bit	3,a		;schon mal frei gemeldet?
-	jr	nz,cdpsr1	;ja, Bereitsch.abfrage nur einmal moeglich!
+	jr	nz,cd6sr1	;ja, Bereitsch.abfrage nur einmal moeglich!
 	or	a		;initialisiert?
-	call	z,cdpini	;nein
+	call	z,cd6ini	;nein
 
 	ld	c,(ix+ltpsc)	;Statusport
 	in	a,(c)
 	bit	1,a		;Drucker sendebereit?
 				;nz bei ja
-cdpsr1:	ld	a,0ffh
+cd6sr1:	ld	a,0ffh
 	ret	nz		;senderseitig frei
 cdpsr2:	res	3,(ix+ltpst)	;nicht frei
 	inc	a		;a:=00, ret z
@@ -59,7 +59,7 @@ cdpsr2:	res	3,(ix+ltpst)	;nicht frei
 ; (Re-)Initialisierung
 ; IX auf Steuertabelle
 
-cdpini:
+cd6ini:
 	set	0,(ix+ltpst)	;Sender ist initialisiert
 	push	ix
 	pop	hl

@@ -94,7 +94,7 @@ def test_jede_option_zeigt_auf_eine_vorhandene_quelle(variante):
     assert not fehlend
 
 
-@pytest.mark.parametrize('variante', ['bc_a5120', 'gide_a5120', 'pc_1715', 'cpa_a5120'])
+@pytest.mark.parametrize('variante', ['bc_a5120', 'gide_a5120', 'pc_1715', 'cpa_a5120', 'cpa_pc1715'])
 def test_jede_auswahl_ueberlebt_schreiben_und_lesen(projekt, patch, variante):
     """Jede Option jeder Auswahl und jeder Schalter in beiden Stellungen, mehrere je Runde."""
     kconfig = projekt / 'config' / variante / 'Kconfig.system'

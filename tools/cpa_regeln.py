@@ -23,8 +23,9 @@ from cpa_kconfig_parser import KconfigChoice, KconfigConfig, KconfigMenu
 
 PREFIX = 'CONFIG_'
 
-#: PIO-Druckertreiber → Quelldatei.  Alle benutzen dieselben Marken (cdpini, cdpsr1, loutw3 …),
-#: deshalb passt nur eine Datei in ein BIOS.  Typ 7 und 8 sind derselbe Treiber.
+#: PIO-Druckertreiber → Quelldatei.  In den historischen Quellen benutzen alle dieselben Marken
+#: (cdpini, cdpsr1, loutw3 …), deshalb passt dort nur eine Datei in ein BIOS.  Typ 7 und 8 sind
+#: derselbe Treiber.
 PIO_TREIBER = {'5': 'BIOSCPIO', '6': 'BIOSCP54', '7': 'BIOSCP56', '8': 'BIOSCP56'}
 
 #: Das Feld in bios.mac fasst 126 Zeichen, M80 verwirft aber den Rest überlanger Zeilen
@@ -119,6 +120,8 @@ PRUEFER = {'port': _port, 'statuszeile': _statuszeile, 'nanos': _nanos, 'byte': 
            'schnittstelle015': lambda w: _schnittstelle(w, typen='01', pio='5'),
            # pc_1715: die PIO-Treiber 5 und 6 übersetzen nicht.
            'schnittstelle0178': lambda w: _schnittstelle(w, typen='01', pio='78'),
+           # Gemeinsame Quellen (src/_cpa): alle Treiber, die PIO-Treiber auch nebeneinander.
+           'schnittstelle_alle': lambda w: _schnittstelle(w, typen='0123', pio='56789'),
            'uc101': lambda w: _schnittstelle(w, uc1=True, typen='01', pio='5')}
 
 
@@ -126,20 +129,25 @@ PRUEFER = {'port': _port, 'statuszeile': _statuszeile, 'nanos': _nanos, 'byte': 
 
 def _geraete(opt, wert):
     """Regeln über mehrere Felder der zeichenweisen Geräte (TTY, LPT, UC1)."""
-    typen = {}
+    typen, alle = {}, False
     for name, cfg in opt.items():
         if not cfg.pruefe.startswith(('schnittstelle', 'uc1')):
             continue
+        alle |= cfg.pruefe == 'schnittstelle_alle'
         typ, geraet = treiber(wert(name)), name[-3:]        # SYSTEM_SERIAL_IOBTTY → TTY
         if not typ:
             continue
         typen[geraet] = typ
-        for teil in ('DAT', 'STA') if typ in PIO_TREIBER else ('DAT', 'STA', 'CTS', 'CTR'):
+        for teil in ('DAT', 'STA') if typ in '56789' else ('DAT', 'STA', 'CTS', 'CTR'):
             port = f'SYSTEM_SERIAL_{geraet}{teil}'
             if port in opt and not wert(port).strip('0hH'):
                 yield f'{opt[port].label}: Adresse fehlt'
     pio = {g: t for g, t in typen.items() if t in PIO_TREIBER}
-    if len({PIO_TREIBER[t] for t in pio.values()}) > 1:
+    if alle:
+        # Der Treiber wird für genau eine Polarität übersetzt.
+        if {'7', '8'} <= set(pio.values()):
+            yield 'PIO-Drucker Typ 7 und Typ 8 gehen nicht zusammen: gleicher Treiber, umgekehrte Signale'
+    elif len({PIO_TREIBER[t] for t in pio.values()}) > 1:
         yield ('PIO-Drucker ' + ' und '.join(f'Typ {t} ({g})' for g, t in pio.items())
                + ' gehen nicht zusammen: ihre Treiber benutzen dieselben Marken')
 

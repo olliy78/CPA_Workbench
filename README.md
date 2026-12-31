@@ -80,10 +80,10 @@ Heiko Poppe), RTC 72421 der GUN-Karte, Farb-BWS (Heiko Poppe) oder K7024. Im Sys
 (Quelle `src/gide_a5120/urlader/`). Das System schreibt `SYSWRCPA.COM` in die Systemspuren des ersten GIDE-Laufwerks; die Werkzeuge liegen
 in `additions/gide_a5120/`. Der Bau ist bitgleich zu den Originaldateien (`@os.com`, `k2526ul4.bin`).
 
-## Variante `cpa_a5120` (gemeinsame Quellen)
+## Varianten `cpa_a5120` und `cpa_pc1715` (gemeinsame Quellen)
 
-Beginn eines gemeinsamen Quellbaums für A5120, PC 1715, K8915 und PRG 710/710-1. Zurzeit gibt es nur den A5120, und das Ergebnis ist
-bitgleich zu `bc_a5120`. Aufbau, Reihenfolge und bekannte Fehler: [doc/gemeinsame_quellen.md](doc/gemeinsame_quellen.md).
+Beginn eines gemeinsamen Quellbaums für A5120, PC 1715, K8915 und PRG 710/710-1. Fertig sind
+der A5120 (`bc_a5120` mit Fehlerkorrekturen) und der PC 1715 (derselbe Kern vom 25.09.1989 mit den Treibern aus `pc_1715`). Aufbau, Korrekturen, Reihenfolge und bekannte Fehler: [doc/gemeinsame_quellen.md](doc/gemeinsame_quellen.md).
 
 ## Installationsanleitung
 
@@ -397,7 +397,7 @@ Die extrahierten Dateien werden im Ordner `Disketten/<ImageName>/` abgelegt. Um 
    | `braucht NAME "Grund"` | nur zusammen mit der Option NAME |
    | `nicht_mit NAME "Grund"` | nicht zusammen mit der Option NAME |
    | `ohne_braucht NAME "Grund"` | ist die Option aus, muss NAME an sein |
-   | `pruefe port` | Schreibweise eines Textfeldes: `port`, `nanos`, `byte`, `autostart`, `schnittstelle`, `uc1`; `schnittstelle015` und `uc101` für Quellen ohne die Treiber 3 und 6 bis 8 |
+   | `pruefe port` | Schreibweise eines Textfeldes: `port`, `nanos`, `byte`, `autostart`, `schnittstelle`, `uc1`; `schnittstelle_alle` für die gemeinsamen Quellen, `schnittstelle015` und `uc101` für Quellen ohne die Treiber 3 und 6 bis 8 |
 
    Wer einen Fehler in den Quellen behebt, entfernt die Zeile und prüft mit `./run_tests.sh kombi`.
 

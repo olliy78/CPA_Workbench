@@ -59,23 +59,23 @@
 ;
 ;
 
-cdp54i	equ	dumi		;keine Zeicheneingabe unterstuetzt
+cdh54i	equ	dumi		;keine Zeicheneingabe unterstuetzt
 
 ; Einzelzeichenausgabe (A)
 
-cdp54o: and	7fh
+cdh54o: and	7fh
 	or	a		;nop?
 	ret	z		;ja, ignorieren
 	cp	0dh
-	jp	z,loutw7	;cr ausloesen
+	jp	z,cd9ow7	;cr ausloesen
 	cp	0ch		;FF
-	jr	z,loutw4	;fuer M80 u. ae.
+	jr	z,cd9ow4	;fuer M80 u. ae.
 	cp	0ah		;fuer alle anderen wird mit 7fh ge-
-	jr	z,loutw4	;kennzeichnet
+	jr	z,cd9ow4	;kennzeichnet
 	cp	20h
-	jr	nc,loutw4
+	jr	nc,cd9ow4
 	ld	a,7fh
-loutw4:	ld	hl,(puffad)	;HL mit aktueller Pufferadresse laden
+cd9ow4:	ld	hl,(puffad)	;HL mit aktueller Pufferadresse laden
 	ld	(hl),a
 	inc	hl
 	ld	(puffad),hl	;aktuelle Pufferadresse retten
@@ -86,22 +86,22 @@ loutw4:	ld	hl,(puffad)	;HL mit aktueller Pufferadresse laden
 	ret	c		;bei ja, Puffer ausdrucken
 	ld	a,89h		;bei Pufferueberlauf CR eintragen
 	ld	(puffst),a
-loutw0:	ld	hl,puffer	;ausdrucken des Puffers
+cd9ow0:	ld	hl,puffer	;ausdrucken des Puffers
 	ld	(puffad),hl	;Neuinitialisierung der Merkzellen
 	ld	a,(puffza)
 	ld	b,a
 	ld	a,0
 	ld	(puffza),a
-loutwg:	ld	a,(hl)
+cd9owg:	ld	a,(hl)
 	inc	hl
 	cp	0ah
-	jr	z,loutw5	;LF ausloesen
+	jr	z,cd9ow5	;LF ausloesen
 	cp	0ch
-	jr	z,loutwc	;FF simulieren
-loutwn:	cp	41h		;Codekorrektur
-	jr	nc,loutwa
+	jr	z,cd9owc	;FF simulieren
+cd9own:	cp	41h		;Codekorrektur
+	jr	nc,cd9owa
 	res	5,a
-loutwa:	ld	d,a
+cd9owa:	ld	d,a
 	ld	a,(puffzg)
 	or	a
 	ld	a,d
@@ -112,19 +112,19 @@ loutwa:	ld	d,a
 	or	0
 	ld	c,(ix+ltpsc)
 	out	(c),a		;Port B
-loutw8: in	a,(c)		;END-Abfrage
+cd9ow8: in	a,(c)		;END-Abfrage
 	bit	4,a
-	jr	nz,loutw8
-loutwj:	ld	a,(puffko)	;RUF und KONT zuruecknehmen
+	jr	nz,cd9ow8
+cd9owj:	ld	a,(puffko)	;RUF und KONT zuruecknehmen
 	or	88h
 	ld	c,(ix+ltpsc)
 	out	(c),a
-	djnz	loutwg
+	djnz	cd9owg
 	ld	a,(puffst)
 	cp	89h		;Test ob CR ausloesen
 	ld	a,0
 	ld	(puffst),a
-	jp	z,loutw2
+	jp	z,cd9ow2
 	ret
 
 ; Sonderfunktionen realisieren
@@ -133,36 +133,36 @@ zgums:	ld	a,(puffzg)	;Zeichengeneratorumschaltung
 	xor	'`'		;alternativ umschalten
 	ld	(puffzg),a
 	ld	a,20h
-	jr 	loutwn
+	jr 	cd9own
 
-loutwc:	push	bc		;"FF" simulieren
+cd9owc:	push	bc		;"FF" simulieren
 	ld	b,6
-loutwh:	call	loutlf		;x-mal LF
-	djnz	loutwh
+cd9owh:	call	loutlf		;x-mal LF
+	djnz	cd9owh
 	pop	bc
-	jp	loutwj
+	jp	cd9owj
 
 loutlf:	ld	a,(puffko)	;Line feed (/KONT, /RUF und LF)
 	or	8ch
-loutw9:	ld	c,(ix+ltpsc)
+cd9ow9:	ld	c,(ix+ltpsc)
 	out	(c),a
-loutww:	in	a,(c)
+cd9oww:	in	a,(c)
 	bit	6,a		;LF ausgeloest ?
-	jr	nz,loutww	;warten bis Rueckmeldung
+	jr	nz,cd9oww	;warten bis Rueckmeldung
 	ld	a,(puffko)
 	or	88h
 	ld	c,(ix+ltpsc)
 	out	(c),a		;LF zuruecknehmen
-loutwd:	in	a,(c)
+cd9owd:	in	a,(c)
 	bit	6,a		;LF fertig ?
-	jr	z,loutwd
+	jr	z,cd9owd
 	ret
 
-loutw5:	call	loutlf		;LF ausloesen
+cd9ow5:	call	loutlf		;LF ausloesen
 	ld	a,(pufffb)	;Erhoehung des Farbbandumschaltzaehlers
 	dec	a
 	ld	(pufffb),a
-	jp	nz,loutwj	;nach 128 Zeilen Farbband alternativ 
+	jp	nz,cd9owj	;nach 128 Zeilen Farbband alternativ 
 	ld	a,128		;umschalten
 	ld	(pufffb),a
 	ld	a,(puffko)
@@ -173,32 +173,32 @@ loutw5:	call	loutlf		;LF ausloesen
 	out	(c),a		;Farbband umschalten
 	push	bc
 	ld	bc,0
-loutwl:	dec	bc
+cd9owl:	dec	bc
 	ld	a,b
 	or	c
-	jr	nz,loutwl
+	jr	nz,cd9owl
 	pop	bc
 	ld	a,(puffst)	;Kontrolle, ob CR zusaetzlich ausgeloest
 	cp	89h		;werden musz
-	jp	nz,loutwj
+	jp	nz,cd9owj
 	in	a,(c)		;bei KL nicht noetig
 	bit	5,a
-	call	z,loutw2
-	jp	loutwj
+	call	z,cd9ow2
+	jp	cd9owj
 
-loutw7:	ld	a,(puffza)	;Kontrolle, ob nur CR und kein Zeichen 
+cd9ow7:	ld	a,(puffza)	;Kontrolle, ob nur CR und kein Zeichen 
 	or	a		;im Puffer
 	ret	z
 	ld	a,89h		;Carriage Return (/KONT, /RUF und CR)
 	ld	(puffst),a	;kennzeichnen
-	jp	loutw0
-loutw2:	ld	a,(puffko)	;CR ausloesen
+	jp	cd9ow0
+cd9ow2:	ld	a,(puffko)	;CR ausloesen
 	or	89h
 	ld	c,(ix+ltpsc)
 	out	(c),a
-loutwb:	in	a,(c)
+cd9owb:	in	a,(c)
 	bit	5,a		;linker Randkontakt (KL) erreicht ?
-	jr	nz,loutwb
+	jr	nz,cd9owb
 	ld	a,(puffko)
 	or	88h
 	out	(c),a
@@ -206,24 +206,24 @@ loutwb:	in	a,(c)
         
 ; Statusabfrage
      
-cdp54s:	ld	a,(ix+ltpst)	;Status
+cdh54s:	ld	a,(ix+ltpst)	;Status
 	bit	1,a		;senderseitig blockiert?
-	jr	nz,cdpsr1	;ja, frei rueckmelden
+	jr	nz,cd9sr1	;ja, frei rueckmelden
 	or	a		;initialisiert?
-	call	z,cdpini	;nein
-cdpsr1:	ld	a,0ffh
+	call	z,cd9ini	;nein
+cd9sr1:	ld	a,0ffh
 	ret			;senderseitig frei
 
 ; (Re-)Initialisierung
 ; IX auf Steuertabelle
 
-cdpini:	ld	a,00h
+cd9ini:	ld	a,00h
 	ld	(puffko),a
 	ld	(puffst),a
 	ld	(puffza),a
 	ld	hl,puffer 
 	ld	(puffad),hl
-	set	0,(ix+ltspst)	;Sender ist initialisiert
+	set	0,(ix+ltpst)	;Sender ist initialisiert
 	push	ix
 	pop	hl
 	ld	bc,ltpini

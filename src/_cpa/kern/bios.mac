@@ -720,7 +720,9 @@ costs	MACRO
 	db	zbl0,1,'0'
 ;; folgende Tasten nicht bei allen Tastaturen
 	db	zbl00,2,'00'
+ IF cpu ne c1715
 	db	zbl000,3,'000'		;;bei K7634 "D" im Ziffernblock
+ ENDIF
 	db	zblkom,1,'.'		;;Komma im Ziffernblock
 	db	zblmin,1,HrLc		;;Minus im Ziffernblock wird HardCopy
 	;;Enter (Taste S) im Ziffernblock siehe "pf0c"
@@ -731,6 +733,7 @@ costs	MACRO
 ;--------------
 	db	spcce,1,'X' and 1fh	;;Taste CE bzw. ERASEINP
 	db	spcins,1,SyLc		;;INS wird DruckerSynchronisation
+ IF cpu ne c1715
 	db	spcdel,1,7fh		;;Taste DEL
 ;; folgende Tasten nicht bei allen Tastaturen
 ;;	db	spcclr,0		;;CLEAR bzw. TEST
@@ -763,6 +766,7 @@ costs	MACRO
 	db	pfcc-40h,2,'Q' and 1fh,'K' and 1fh	;;^Q^K
 ;;PF13..PF15 nicht bei allen Tastaturen
 	db	pfdc-40h,2,'Q' and 1fh,'V' and 1fh	;;^Q^V
+ ENDIF
 	ENDM
  ENDIF
 
@@ -780,8 +784,13 @@ biosln	aset	biosln+crtbfl
 
 ; vorgegebene Bildschirm-Werte:
 
+ IF crt eq b1715
+bszl2	equ	24+babbig	;Zeilenzahl
+bszl1	equ	16+babbig	;dito BAB1
+ ELSE
 bszl2	equ	24		;Zeilenzahl
 bszl1	equ	16		;dito BAB1
+ ENDIF
 bssp2	equ	80		;Spaltenzahl
 bssp1	equ	64		;dito BAB1
 bsend2	equ	bsanf2+bszl2*bssp2-1	;Pufferende
@@ -1033,14 +1042,22 @@ BIOS30: JP	sectran		;iBC log. Sektnr (ab 0!!),
 BIOS33: db	'CP'		;SCP-Kennzeichen ist 'BW '
 	db	'A'		;'CPA'
 BIOS36:
+ IF cpu eq c1715
+	db	'P'		;Hardware PC 1715
+ ELSE
 	db	'B'		;Hardware Buerocomputer
+ ENDIF
 	db	'6'		;Schnittstellen-Version
 
 ; Die folgenden Bytes dienen der direkten Bildschirmbedienung ohne
 ; BIOS-Benutzung fuer extreme Zeitanforderungen
 BIOS38:
 crtcps: dw	bsanf1		;Kursorposition im Bildschirmpuffer
+ IF crt eq b1715
+crtccn: db	0		;Zeittaktzaehler fuer Kursorpflege
+ ELSE
 crtccn: db	0ffh		;Zeittaktzaehler fuer Kursorpflege
+ ENDIF
 ; Die folgenden Bytes dienen der Tastenumdefinition von aussen
 BIOS3B:
 kbdsst: dw	kbdsts		;Standard-Stringtabelle (bei jedem Warmstart)

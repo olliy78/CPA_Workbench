@@ -126,6 +126,12 @@ def test_einzelne_regeln(kconfig, grund, werte, teil):
 
 @pytest.mark.parametrize('variante, werte, teil', [
     ('bc_a5120_920615', {'SERIAL_IOBTTY': '01813'}, 'möglich sind 0, 1 und 5'),
+    ('cpa_a5120', {'SERIAL_IOBTTY': '11742'}, None),
+    ('cpa_a5120', {'SERIAL_IOBTTY': '00005', 'SERIAL_IOBLPT': '00009'}, None),
+    ('cpa_a5120', {'SERIAL_IOBTTY': '00007', 'SERIAL_IOBLPT': '00008'}, 'gehen nicht zusammen'),
+    ('cpa_a5120', {'SERIAL_IOBUC1': '01812'}, 'Typ 2'),
+    ('cpa_a5120', {'MONITOR': 'y', 'STOP_FUNCTION': None}, None),
+    ('cpa_a5120', {'WARMSTART_KOPIE': None, 'WARMSTART_KALT': 'y'}, None),
     ('bc_a5120_920615', {'SERIAL_IOBTTY': '00006'}, 'möglich sind 0, 1 und 5'),
     ('bc_a5120_920615', {'SERIAL_IOBTTY': '00005'}, None),
     ('bc_a5120_920615', {'SERIAL_IOBUC1': '01813'}, 'möglich sind 0 und 1'),

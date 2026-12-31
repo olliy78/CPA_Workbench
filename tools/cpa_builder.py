@@ -73,7 +73,8 @@ class CPABuilder:
     # Varianten mit EIGENEM Bootkopf.  Der PC 1715 bootet nicht mit dem SYL-Lader des
     # A5120: sein Urlader (S502) erwartet das Wort F003H am Anfang von Spur 0 Sektor 1
     # (prebuilt/pc_1715/bootsec.bin, 128 B, enthaelt zugleich den Verzeichniseintrag @OS.COM).
-    BOOTSEC_PER_VARIANT = ('pc_1715',)
+    # Varianten mit eigenem Bootkopf -> Ordner in prebuilt/
+    BOOTSEC_PER_VARIANT = {'pc_1715': 'pc_1715', 'cpa_pc1715': 'pc_1715'}
     # Ladeliste im Bootkopf des PC 1715 ab 0CH, je Eintrag Zieladresse (Wort), Anzahl Saetze zu
     # 128 B (Wort), Marke (FFH = letzter).  Der zweite Eintrag (ab 11H) laedt @OS.COM nach 3780H.
     PC1715_LADEEINTRAG = 0x11
@@ -87,7 +88,7 @@ class CPABuilder:
     BASIS_DIR = os.path.join('src', '_cpa')
     BASIS_VARIANTE = 'cpa_'
     # Zusatzdateien fuer die Diskette aus additions/<andere Variante>
-    ADDITIONS_WIE = {'cpa_a5120': 'bc_a5120'}
+    ADDITIONS_WIE = {'cpa_a5120': 'bc_a5120', 'cpa_pc1715': 'pc_1715'}
     # Unterordner src/<variante>/urlader/: Lade-ROM (EPROM) der Variante, wird als build/<name>.bin gebaut.
     URLADER_SUBDIR = 'urlader'
     # Quellen von CPABAS, CCP und BDOS je Variante (rekonstruiert, siehe
@@ -102,6 +103,9 @@ class CPABuilder:
         'cpa_a5120': {'cpabas': os.path.join(REKO_DIR, 'cpbas51.mac'),
                       'ccp': os.path.join(REKO_DIR, 'ccp89.mac'),
                       'bdos': os.path.join(REKO_DIR, 'bdos88.mac')},
+        'cpa_pc1715': {'cpabas': os.path.join(REKO_DIR, 'cpbas17.mac'),
+                       'ccp': os.path.join(REKO_DIR, 'ccp89.mac'),
+                       'bdos': os.path.join(REKO_DIR, 'bdos88.mac')},
         'gide_a5120': {'cpabas': os.path.join('src', 'gide_a5120', 'cpabas.mac'),
                        'ccp': os.path.join(REKO_DIR, 'ccp89.mac'),
                        'bdos': os.path.join(REKO_DIR, 'bdos88.mac')},
@@ -350,7 +354,7 @@ class CPABuilder:
             'os_target': os.path.join(self.BUILD_DIR, '@os.com'),
             # Fuer Diskettenbau die feste Prebuilt-Version verwenden (A5120-SYL-Lader),
             # ausser die Variante hat einen eigenen Bootkopf (BOOTSEC_PER_VARIANT).
-            'bootsector': (os.path.join('prebuilt', variant, 'bootsec.bin')
+            'bootsector': (os.path.join('prebuilt', self.BOOTSEC_PER_VARIANT[variant], 'bootsec.bin')
                            if variant in self.BOOTSEC_PER_VARIANT
                            else self.BOOTSEC_PREBUILT_FIXED),
             'bootsector_prebuilt': os.path.join('prebuilt', variant, 'bootsec.bin'),

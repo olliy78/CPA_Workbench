@@ -130,9 +130,9 @@
 	db	1		;**Ende**
  ENDIF
  IF @l eq 9			;;SD1154 ueber ADA mit TTL-Pegel
-	dw	cdp54o
-	dw	cdp54i
-	dw	cdp54s
+	dw	cdh54o
+	dw	cdh54i
+	dw	cdh54s
 	db	0		;dummy
 				;**Portinitialisierung**
 	db	1+1

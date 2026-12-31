@@ -20,9 +20,9 @@ cdpioo:	inc	(ix+ltpdc)	;Fehlerstatus simulieren fuer Neuabfrage
 
 cdpios:	ld	a,(ix+ltpst)	;Status
 	bit	1,a		;senderseitig blockiert?
-	jr	nz,cdpsr1	;ja, frei rueckmelden
+	jr	nz,cd5sr1	;ja, frei rueckmelden
 	or	a		;initialisiert?
-	call	z,cdpini	;nein
+	call	z,cd5ini	;nein
 	ld	a,(ix+ltpdc)	;zuletzt empf. Status
 
 ; Bedeutung der Statusbits PIO-Drucker:
@@ -37,10 +37,10 @@ cdpios:	ld	a,(ix+ltpst)	;Status
 ; Bit 7	Zeichenabstand, 0=variabel, 1=fest
 
 	and	7		;Fehler?
-	jr	z,cdpsr1	;nein, frei
+	jr	z,cd5sr1	;nein, frei
 	xor	a		;a:=00, ret z (senderseitig besetzt)
 	ret
-cdpsr1:	xor	a
+cd5sr1:	xor	a
 	dec	a
 	ret			;a:=ff, ret nz (senderseitig frei)
 
@@ -65,7 +65,7 @@ cdpcpa	equ	$-2		;Adresse der Steuertabelle fuer PIO
 ; (Re-)Initialisierung
 ; IX auf Steuertabelle
 
-cdpini:
+cd5ini:
 	set	0,(ix+ltpst)	;Sender ist initialisiert
 	push	ix
 	pop	hl

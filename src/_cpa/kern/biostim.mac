@@ -120,7 +120,11 @@ tim1s1:	ld	(tim1sc),a
  ENDIF
 	ld	a,(synflg)
 	bit	stzaus,a	;Zugriff zur Statuszeile erlaubt?
+ IF cpu eq c1715
+intkbd:	call	kbdsti		;Tastatur abfragen und puffern
+ ELSE
 intkbd:	call	z,kbdsti	;ja, Tastatur abfragen und puffern
+ ENDIF
 				;auf 'ld hl,.. .' waehrend Lampen-Ausgabe
 intrbc:				;allg. Interr.-ausgang
 	pop	bc
@@ -210,6 +214,11 @@ timdnx:	add	a,b		;kein "inc"-Befehl!
 timdnc:
   ENDIF
  ENDIF
+ IF crt eq b1715
+	ld	a,(synsem)	;Bildschirmausgabe oder Floppy aktiv?
+	or	a
+	jr	nz,tim1uu	;ja
+ ENDIF
 	ld	a,(intkbd)	;lampen aktiv?
 	cp	021h		;  call-Befehl oder ld hl,...
 	call	nz,lampen	;nein, Aktualisierung Lampen
@@ -275,12 +284,14 @@ crtm38	equ	$-2
 	call	mrecoa
 
 ; Lampen-Byte in Statuszeile
+ IF crt ne b1715		;dort schreibt "lampen" selbst
 	ld	a,(lampbf)
  IF crtbfl ;Bildschirmpuffer liegt im adressierbaren RAM
 	ld	de,statz2+statzl
 crtm39	equ	$-2
  ENDIF
 	call	mrecoa
+ ENDIF
 
  ENDIF ;cpastz
 

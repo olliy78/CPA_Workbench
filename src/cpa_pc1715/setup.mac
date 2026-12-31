@@ -1,0 +1,219 @@
+;SETUP.MAC
+;=====================================================================
+; CP/A, gemeinsame Quellen: Einstellungen fuer PC 1715
+; Wird von BIOS.MAC (src/_cpa/kern) eingebunden. Nur equ's, Makros und
+; Kommentare, kein Code: M80 erlaubt in einer INCLUDE-Datei kein
+; weiteres INCLUDE.
+; Die Namen der Karten (K2526, K5122 ...) sind in BIOS.MAC vereinbart.
+;=====================================================================
+
+;------------------------------------------------------------
+;	Hardware
+;------------------------------------------------------------
+dev	equ	oem
+cpu	equ	c1715
+cpuclk	equ	25	;Takt der CPU; 25 bei 2,5Mhz; 40 bei 4,0Mhz
+fdc	equ	f1715
+crt	equ	b1715
+ramkb	equ	64	;RAM-Groesse in Kilobytes
+;			 Bildschirmpuffer am Ende!
+sysctc	equ	08h	;System-CTC, Kanal 0
+
+;------------------------------------------------------------
+;	Bildschirmpuffer
+;------------------------------------------------------------
+bsanf2	equ	0f800h		;Anfang Bildschirmpuffer BAB2
+bsanf1	equ	bsanf2		;Anfang Bildschirmpuffer BAB1
+crtbfl	aset	800h		;benoetigter Bildschirmpuffer im Haupt-RAM
+				;400h/800h, wenn Bildschirm nicht weggeschaltet
+				;0   , wenn Bildschirm nicht im Haupt-RAM,
+				;dann Makros 'crton', 'crtoff' definieren!
+; Bildschirmpuffer ein-/ausblenden, nur Reg. BC,HL; kein Stack!
+crton	MACRO
+	ENDM
+crtoff	MACRO
+	ENDM
+
+;------------------------------------------------------------
+;	RAM-Floppy (Laufwerk M:), hoechstens eine
+;------------------------------------------------------------
+oss	equ	0	;OSS-Karte am PC 1715 nicht unterstuetzt
+em256	equ	0	;=0 ,wenn keine 16-Bit-Erweiterung
+						;=1 ,wenn 16-Bit-Erweiterung vorhanden
+em256adr equ	4000h	;256k-RAM wird vom U880 unter Adr.
+			;4000..07FFFH angesprochen
+			;!! 0 nicht moeglich wegen Konflikt mit Kaltstart
+modadr	equ	0a8h	;Moduladresse der em256
+mkd256	equ	0	; =0, ohne RAM-Floppy
+							; =1, mit
+raf	equ	0 ;=0 ,wenn keine RAF-Karte
+					;=1 ,wenn RAF-Karte(n) vorhanden
+raf_d	equ	88h	;Basis-E/A-Adr fuer RAF-Karte(n)
+raf_nb	equ	4	;1..4, zu testende Karten ab 'raf_d'
+rafpar	equ	0	;=0, wenn ohne Parity-Kontrolle
+			;=1, wenn mit Parity-Kontrolle
+			;    und nichtzerstoerender Formatierung
+			;=2, wenn mit Parity-Kontrolle
+			;    und zerstoerender Formatierung (schneller)
+rna	equ	0 ;=0 ,wenn keine NANOS-RAF-Karte
+					;=1 ,wenn mindestens eine NANOS-RAF-Karte da
+rna_nb	equ	1		;0..4, Zahl der vorhandenen NANOS-RAF-Karten
+rna_d1	equ	0c0h	;Basis-E/A-Adr fuer NANOS-RAF-Karte 1, 8 E/A-Adr. ben.
+rna_d2	equ	0c8h	;Basis-E/A-Adr fuer NANOS-RAF-Karte 2, 8 E/A-Adr. ben.
+rna_d3	equ	0d0h	;Basis-E/A-Adr fuer NANOS-RAF-Karte 3, 8 E/A-Adr. ben.
+rna_d4	equ	0d8h	;Basis-E/A-Adr fuer NANOS-RAF-Karte 4, 8 E/A-Adr. ben.
+rna_w	equ	0f700h	;Window-Bereich (256 Bytes auf 256er Grenze)
+
+;------------------------------------------------------------
+;	Kaltstart und Warmstart
+;------------------------------------------------------------
+ IF1
+coldcm	MACRO
+kltbef: db	'DIR *.COM',0 ;;'DIR.COM'	;;0 bis 127 Zeichen
+							;;z.B. auch 'SUBM AUTOEXEC' analog IBM XT
+	ds	kltbef+127-$,0	;;Rest fuer Patch kltbef freih.
+				;;dadurch spaeter ohne Neuuebers. aenderbar
+	ENDM
+ ENDIF
+cldcmx	equ	0		;=0, wenn Kommando nur bei Kaltstart
+				;    nach Einschalten auszufuehren
+				;=1, wenn Kommando auch bei RESET
+				;    auszufuehren
+wbootv	equ	0
+;		=0:	CCP-Kopie im BIOS (2K grosser Puffer)
+;		=1:	keine CCP-Kopie, Warmstart=Kaltstart
+;			(Kaltstart-Kommando sollte leer sein!)
+;		=2:	keine CCP-Kopie, CCP aus File '@os.com'
+;		=3:	CCP-Kopie in RAM-Floppy (RAM-Floppy
+;			dann um 2K kleiner),
+;			wenn keine RAM-Floppy vorhanden
+;			(siehe "Hauptspeicher"), so wie wbootv=1
+;		=4:	keine CCP-Kopie, CCP aus File '@ccp.com'
+;			selbstversch. vor BDOS o. Treiber geladen
+
+;------------------------------------------------------------
+;	Funktionen
+;------------------------------------------------------------
+mprot	equ	0	;Speicherschutz hardware-maessig nicht moeglich
+monitor equ	0	;=1: mit  BIOS-Monitor
+;			 =0: ohne
+stpvar	equ	1	;=1: mit Unterstuetzung STOP-Funktion
+			;=0: ohne,
+			;    es werden auch alle Drucker-Sondert. ign.
+errvar	equ	0	;=1: mit BIOS-Fehlermeludngen
+			;=0: ohne
+uhrvar	equ	1	;=1: mit BCD-Uhr (Platz siehe "bcduhr")
+;			 =0: ohne
+datvar	equ	0	;=1 mit, =0 ohne Verwaltung des Datums
+iobvar	equ	1	;=1: mit IOBYTE-Unterstuetzung
+			;=0: ohne (wie IOBYTE=00h)
+
+;------------------------------------------------------------
+;	Drucker und Kopplung (Format PSCBT siehe BIOS.MAC)
+;------------------------------------------------------------
+iobtty equ      01811   ;ohne P. ;  1 Stbit; 8 Bit 9600; DTR ueb.Kanal A
+ttydat equ      0ch     ;Printer-Ausgang
+ttysta equ      0eh
+ttycts equ      08h
+ttyctr equ      08h
+ioblpt	equ	0	;keiner; z.B. 11710 fuer SD1152, K63xx
+lptdat	equ	14h	;IFSS A
+lptsta	equ	16h
+lptcts	equ	10h
+lptctr	equ	11h
+iobuc1	equ	01811	;ohne P.;1 Stbit;8 Bit;9600;DTR
+uc1dat	equ	0dh	;am V.24-Ausgang (immer SIO-Kanal B verwenden!)
+uc1sta	equ	0fh
+uc1cts	equ	09h
+uc1ctr	equ	09h
+uc1bfl	equ	20		;Laenge des UC1:-Puffers
+				;muss z.B. 2k Bildschirmrollen abfangen!
+				;d.h. >=20 bei 9600 bd
+l2bahn	equ	0		;>0: Position fuer 2. Bahn (i.a. 138)
+				;=0: keine 2. Bahn unterst.
+
+;------------------------------------------------------------
+;	Disketten und Festplatte (Format DSZTT siehe BIOS.MAC)
+;------------------------------------------------------------
+@write	equ	1	;bei <>0 auch Schreiben auf Disketten unterst.
+diskA	equ	11580
+diskB	equ	11580
+diskC	equ	0
+diskD	equ	0
+format	equ	1	;=1 mit, =0 ohne Routinen fuer autom. Formaterkennung
+@fsys	equ	0	;=1 mit, =0 ohne Systemspuren fuer Standardformat
+dbufsz	equ	10		;2**dbufsz = Pufferlaenge
+hdsk	equ	0	;=1, wenn HardDisk zu unterstuetzen
+
+;------------------------------------------------------------
+;	Tastatur
+;------------------------------------------------------------
+kbdsci	equ	0ch	;Zeichen E/A
+kbdscs	equ	0eh	;Status
+kbdbl	equ	17	;1..47, Zahl zu puffernder Zeichen
+			;Weniger als 47 laesst auch bei Arbeit
+			;mit Statuszeile am Speicherende Bytes
+			;als BIOS-Patch-Bereich frei.
+costu	equ	10	;>=0
+			;bei =0 werden Verw.routinen eingespart
+			;bei >0 Mindestlnge fuer Nutzer-Strdef.
+			;    Tab. liegt direkt vor Int.vektoren
+			;    und ist evtl. groesser!
+
+;------------------------------------------------------------
+;	Bildschirm
+;------------------------------------------------------------
+bsinic	equ	84h	;Steuerzeichen fuer Bildschirmzustand
+;			 nach dem Loeschen des Bildschirms
+;			 bei Kaltstart
+;			 z.B. auf 86h fuer andere Helligkeit
+escpc	equ	1	;=1 fuer Unterstuetzung 1b 5e xx und 1b 5f xx
+			;=0 fuer fehlende Unterstuetzung
+inslin	equ	1	;=1, wenn InsLine und DelLine zu unterstuetzen
+			;=0 sonst
+adm3a	equ	0	;=1, wenn auch Unterst. einiger ADM3A-St.zeich.
+;			 =0, wenn nur SCP-Steuerz.
+umlaut	equ	0	;=1 mit Umcodierungsmoeglichkeit
+			;=0 ohne	-"-
+cpastz	equ	1	;=1: mit 25./17. Statuszeile
+stzfrm	equ	90h	;Format der Statuszeile, folgende Formen:
+			;90h:	      invers, normale Helligkeit
+			;91h:	      invers, andere  Helligkeit
+			;80h:	nicht invers, normale Helligkeit
+			;81h:	nicht invers, andere  Helligkeit
+bab	equ	2	;=1 fuer BAB1, =2 fuer BAB2
+
+;Ist 'uhrvar'=1, d.h. wird die Eingabe einer Uhrzeit bei Kalt-
+;start gefordert, so gibt 'babdyn' die maximale Wartezeit in
+;Sekunden an, die auf die Eingabe gewartet wird. Danach wird
+;auf das andere Bildschirmformat umgeschaltet und die Eingabe
+;erneut versucht. Die gleiche Wirkung hat die Eingabe von ESC
+;statt der Uhrzeit.
+
+babdyn	equ	0	;max. Wartezeit in Sekunden auf Uhr-
+			;zeiteingabe bis Wechsel des Bild-
+			;schirmformates
+			;=0 fuer unendlich (18,2 Std.)
+
+;Ist keine CP/A-Statuszeile gefordert, so kann eine zusaetzliche
+;Bildschirmzeile gefordert werden (17 bzw. 25 Zeilen).
+babbig	equ	0	;=0 fuer normale Zeilenzahl
+			;=1 fuer zusaetzliche Zeile, nur bei cpastz=0
+;Der kleine Bildschirm zeigt die 17. Zeile nur mit geaenderter Loet-
+;bruecke X12, sonst steht dort nochmals die erste.
+csf	equ	2		;Cursorformat
+				;0 Block blinkend
+				;1 Strich blinkend
+				;2 Block invers ruhend
+				;3 Strich ruhend
+fam	equ	1		;Field Attribut Modus
+				;0 transparent
+				;1 nicht transp. (wie BC A5120/30)
+
+; Zeichenzeile fuer Unterstreichen; <=7 stellt invers mit voller Hoehe dar
+upl	equ	1		;***12 mit  Unterstreichen BAB2
+				; 1 ohne Unterstreichen
+upl1	equ	1		;14 mit  Unterstreichen BAB1
+				;*** 1 ohne Unterstreichen
+zs2var	equ	0	;=1, wenn Umschaltung 2. Zeichensatz zu unterst.
+			;=0 sonst

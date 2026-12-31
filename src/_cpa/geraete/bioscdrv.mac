@@ -40,10 +40,13 @@ cdtp56	aset	cdtp56+1
 	IF	ioblpt
 @cdt	aset	ioblpt mod 10
 	IF	@cdt eq 0
-cdtdc1	aset	cdtcd1+1
+cdtdc1	aset	cdtdc1+1
 	ENDIF
 	IF	(@cdt eq 1) or (@cdt eq 3)
 cdtdtr	aset	cdtdtr+1
+	ENDIF
+	IF	@cdt eq 2
+cdtsib	aset	cdtsib+1
 	ENDIF
 	IF	@cdt eq 5
 cdtpio	aset	cdtpio+1
@@ -65,10 +68,13 @@ cdtp56	aset	cdtp56+1
 	IF	iobuc1
 @cdt	aset	iobuc1 mod 10
 	IF	@cdt eq 0
-cdtdc1	aset	cdtcd1+1
+cdtdc1	aset	cdtdc1+1
 	ENDIF
 	IF	(@cdt eq 1) or (@cdt eq 3)
 cdtdtr	aset	cdtdtr+1
+	ENDIF
+	IF	@cdt eq 2
+cdtsib	aset	cdtsib+1
 	ENDIF
 	IF	@cdt eq 5
 cdtpio	aset	cdtpio+1

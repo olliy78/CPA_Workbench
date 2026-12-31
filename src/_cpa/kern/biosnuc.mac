@@ -254,7 +254,7 @@ nsynlr:
 
 	jp	chkspn		;Test auf neue Requests
 
- IF stpvar or chdvar
+ IF stpvar
 ; Asynchrone Routine (HL) mit eigenem Stack aufrufen
 ;---------------------------------------------------
 
@@ -499,9 +499,24 @@ cboott: db	0dh,0ah,'Kaltstart-Taste!',07h,07h
   IF cpu eq k2526
 	call	tim1of
   ENDIF
-  IF cpu eq c1715
-  ENDIF
 	di
+; Das Lade-ROM arbeitet mit I=0 und kennt unsere Interrupts nicht: ein Index-
+; Interrupt bei laufendem Motor (kurz nach Diskettenarbeit) wuerde es abstuerzen
+; lassen. Darum auch PIO und SIO sperren, nicht nur den CTC.
+	ld	a,3		;PIO: Interrupt sperren
+  IF disknb ne 0
+	out	(flcoac),a
+  ENDIF
+  IF (iobtty mod 10) eq 5
+	out	(ttysta+1),a
+  ENDIF
+  IF (ioblpt mod 10) eq 5
+	out	(lptsta+1),a
+  ENDIF
+  IF iobuc1
+	ld	a,18h		;SIO: Kanal ruecksetzen
+	out	(uc1sta),a
+  ENDIF
   IF cpu eq k2526
 	ld	a,0f7h
 	out	(0ah),a		;Lade-ROM zuschalten
