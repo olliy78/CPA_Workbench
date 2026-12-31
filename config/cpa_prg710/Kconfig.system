@@ -1,0 +1,455 @@
+# Kconfig für CP/A aus den gemeinsamen Quellen (src/_cpa), Rechner PRG 710 und PRG 710-1
+# Hier fehlt, was nicht geht:
+#   oss, em256, mkd256   Speicherkarten für den A5120
+#   rna                  ungeprüft: die Karte blendet ihr Fenster in den Adressbereich des BIOS ein
+#   cpastz, bab          die K7024 zeigt immer 24 Zeilen zu 80 Zeichen
+#   umlaut               ungeprüft
+#   format=0, dbufsz=7   wie bei den anderen Rechnern
+mainmenu "CP/A System Konfiguration - Konfiguration des System Kernels @OS.COM"
+
+menu "Gerät"
+
+choice
+    prompt "Gerät und Tastatur"
+    default SYSTEM_GERAET_PRG710_1
+    help
+        Nur die Tastatur unterscheidet beide Geräte. Mit der falschen Einstellung startet das System, nimmt aber keine Eingabe an.
+    config SYSTEM_GERAET_PRG710_1
+        bool "PRG 710-1 (K7672.03, seriell)"
+        help
+            source=setup.mac tast=k7672
+    config SYSTEM_GERAET_PRG710
+        bool "PRG 710 (K7609, Tastaturcontroller)"
+        help
+            source=setup.mac tast=k7609
+endchoice
+
+endmenu
+
+menu "RAM-Floppy (Laufwerk M:)"
+
+choice
+    prompt "Karte"
+    default SYSTEM_RAMDISK_NONE
+    help
+        Fehlt die gewählte Karte, startet das System ohne Laufwerk M:.
+    config SYSTEM_RAMDISK_NONE
+        bool "Keine"
+        help
+            source=setup.mac raf=0
+    config SYSTEM_RAMDISK_RAF
+        bool "RAF (ZWG der AdW), bis 4 Karten zu 2 MByte"
+        help
+            source=setup.mac raf=1
+            Inhalt übersteht einen Reset.
+endchoice
+
+choice
+    prompt "RAF: Parität"
+    default SYSTEM_RAFPAR_0
+    help
+        Nur für die RAF-Karte.
+    config SYSTEM_RAFPAR_0
+        bool "Ohne"
+        help
+            source=setup.mac rafpar=0
+            Schnellster Zugriff.
+    config SYSTEM_RAFPAR_1
+        bool "Mit"
+        help
+            source=setup.mac rafpar=1
+            Erkennt Speicherfehler, Zugriffe dauern doppelt so lange.
+    config SYSTEM_RAFPAR_2
+        bool "Mit, schnelles Einrichten"
+        help
+            source=setup.mac rafpar=2
+            Wie „Mit“, das erste Einrichten löscht aber den Inhalt.
+endchoice
+
+endmenu
+
+menu "Diskettenlaufwerke"
+choice
+    prompt "Laufwerk A"
+    default SYSTEM_DRIVE_A_11580
+    config SYSTEM_DRIVE_A_10540
+        bool "5¼ Zoll, 40 Spuren, einseitig (K5600.10)"
+        gesperrt "die Systemdiskette hat dieses Format"
+        help
+            source=setup.mac diskA=10540
+    config SYSTEM_DRIVE_A_10580
+        bool "5¼ Zoll, 80 Spuren, einseitig (K5600.20)"
+        gesperrt "die Systemdiskette hat dieses Format"
+        help
+            source=setup.mac diskA=10580
+    config SYSTEM_DRIVE_A_11580
+        bool "5¼ Zoll, 80 Spuren, doppelseitig (K5601)"
+        help
+            source=setup.mac diskA=11580
+    config SYSTEM_DRIVE_A_00877
+        bool "8 Zoll, 77 Spuren, einfache Dichte (MF3200)"
+        gesperrt "die Systemdiskette hat dieses Format"
+        help
+            source=setup.mac diskA=00877
+    config SYSTEM_DRIVE_A_10877
+        bool "8 Zoll, 77 Spuren, doppelte Dichte (MF6400)"
+        gesperrt "die Systemdiskette hat dieses Format"
+        help
+            source=setup.mac diskA=10877
+    config SYSTEM_DRIVE_A_0
+        bool "Nicht vorhanden"
+        gesperrt "die Systemdiskette hat dieses Format"
+        help
+            source=setup.mac diskA=0
+endchoice
+
+config SYSTEM_VERIFY_A
+    bool "Laufwerk A prüflesen"
+    default n
+    help
+        source=setup.mac diskA=+2000
+        Liest jeden geschriebenen Sektor zurück: sicherer, aber langsamer.
+
+choice
+    prompt "Laufwerk B"
+    default SYSTEM_DRIVE_B_11580
+    config SYSTEM_DRIVE_B_10540
+        bool "5¼ Zoll, 40 Spuren, einseitig (K5600.10)"
+        help
+            source=setup.mac diskB=10540
+    config SYSTEM_DRIVE_B_10580
+        bool "5¼ Zoll, 80 Spuren, einseitig (K5600.20)"
+        help
+            source=setup.mac diskB=10580
+    config SYSTEM_DRIVE_B_11580
+        bool "5¼ Zoll, 80 Spuren, doppelseitig (K5601)"
+        help
+            source=setup.mac diskB=11580
+    config SYSTEM_DRIVE_B_00877
+        bool "8 Zoll, 77 Spuren, einfache Dichte (MF3200)"
+        help
+            source=setup.mac diskB=00877
+    config SYSTEM_DRIVE_B_10877
+        bool "8 Zoll, 77 Spuren, doppelte Dichte (MF6400)"
+        help
+            source=setup.mac diskB=10877
+    config SYSTEM_DRIVE_B_0
+        bool "Nicht vorhanden"
+        help
+            source=setup.mac diskB=0
+endchoice
+
+config SYSTEM_VERIFY_B
+    bool "Laufwerk B prüflesen"
+    default n
+    help
+        source=setup.mac diskB=+2000
+
+choice
+    prompt "Laufwerk C"
+    default SYSTEM_DRIVE_C_0
+    config SYSTEM_DRIVE_C_10540
+        bool "5¼ Zoll, 40 Spuren, einseitig (K5600.10)"
+        help
+            source=setup.mac diskC=10540
+    config SYSTEM_DRIVE_C_10580
+        bool "5¼ Zoll, 80 Spuren, einseitig (K5600.20)"
+        help
+            source=setup.mac diskC=10580
+    config SYSTEM_DRIVE_C_11580
+        bool "5¼ Zoll, 80 Spuren, doppelseitig (K5601)"
+        help
+            source=setup.mac diskC=11580
+    config SYSTEM_DRIVE_C_00877
+        bool "8 Zoll, 77 Spuren, einfache Dichte (MF3200)"
+        help
+            source=setup.mac diskC=00877
+    config SYSTEM_DRIVE_C_10877
+        bool "8 Zoll, 77 Spuren, doppelte Dichte (MF6400)"
+        help
+            source=setup.mac diskC=10877
+    config SYSTEM_DRIVE_C_0
+        bool "Nicht vorhanden"
+        help
+            source=setup.mac diskC=0
+endchoice
+
+config SYSTEM_VERIFY_C
+    bool "Laufwerk C prüflesen"
+    default n
+    help
+        source=setup.mac diskC=+2000
+
+choice
+    prompt "Laufwerk D"
+    default SYSTEM_DRIVE_D_0
+    config SYSTEM_DRIVE_D_10540
+        bool "5¼ Zoll, 40 Spuren, einseitig (K5600.10)"
+        help
+            source=setup.mac diskD=10540
+    config SYSTEM_DRIVE_D_10580
+        bool "5¼ Zoll, 80 Spuren, einseitig (K5600.20)"
+        help
+            source=setup.mac diskD=10580
+    config SYSTEM_DRIVE_D_11580
+        bool "5¼ Zoll, 80 Spuren, doppelseitig (K5601)"
+        help
+            source=setup.mac diskD=11580
+    config SYSTEM_DRIVE_D_00877
+        bool "8 Zoll, 77 Spuren, einfache Dichte (MF3200)"
+        help
+            source=setup.mac diskD=00877
+    config SYSTEM_DRIVE_D_10877
+        bool "8 Zoll, 77 Spuren, doppelte Dichte (MF6400)"
+        help
+            source=setup.mac diskD=10877
+    config SYSTEM_DRIVE_D_0
+        bool "Nicht vorhanden"
+        help
+            source=setup.mac diskD=0
+endchoice
+
+config SYSTEM_VERIFY_D
+    bool "Laufwerk D prüflesen"
+    default n
+    help
+        source=setup.mac diskD=+2000
+
+choice
+    prompt "Diskettenpuffer"
+    default SYSTEM_DBUFSZ_10
+    config SYSTEM_DBUFSZ_10
+        bool "1 KByte"
+        help
+            source=setup.mac dbufsz=10
+            Empfohlen, meldet Schreibfehler sofort.
+    config SYSTEM_DBUFSZ_11
+        bool "2 KByte"
+        help
+            source=setup.mac dbufsz=11
+            Kostet 1 KByte Programmspeicher, meldet Schreibfehler verspätet.
+    config SYSTEM_DBUFSZ_12
+        bool "4 KByte"
+        help
+            source=setup.mac dbufsz=12
+            Kostet 3 KByte Programmspeicher, meldet Schreibfehler verspätet.
+endchoice
+
+endmenu
+
+menu "Systemstart"
+
+config SYSTEM_AUTOEXEC_STR
+    string "Autostart-Befehl"
+    pruefe autostart
+    help
+        source=setup.mac kltbef=string
+        In Großbuchstaben, z. B. DIR *.COM oder SUBM START.
+
+choice
+    prompt "Autostart ausführen"
+    default SYSTEM_AUTOEXEC_COLD
+    config SYSTEM_AUTOEXEC_COLD
+        bool "nach dem Einschalten"
+        help
+            source=setup.mac cldcmx=0
+    config SYSTEM_AUTOEXEC_RESET
+        bool "nach dem Einschalten und nach Reset"
+        help
+            source=setup.mac cldcmx=1
+endchoice
+
+choice
+    prompt "CCP nach Programmende laden"
+    default SYSTEM_WARMSTART_KOPIE
+    config SYSTEM_WARMSTART_KOPIE
+        bool "aus einer Kopie im Speicher"
+        help
+            source=setup.mac wbootv=0
+            Schnell, belegt 2 KByte.
+    config SYSTEM_WARMSTART_KALT
+        bool "durch Neustart des Systems"
+        help
+            source=setup.mac wbootv=1
+            2 KByte mehr Programmspeicher. Lädt nach jedem Programm das ganze System neu, langsam.
+    config SYSTEM_WARMSTART_DISK
+        bool "von Diskette (@OS.COM)"
+        help
+            source=setup.mac wbootv=2
+            1,75 KByte mehr Programmspeicher. In Laufwerk A muss dann immer eine Systemdiskette liegen.
+    config SYSTEM_WARMSTART_RAM
+        bool "aus der RAM-Floppy"
+        nicht_mit SYSTEM_RAMDISK_NONE "der CCP läge auf dem Laufwerk M:"
+        help
+            source=setup.mac wbootv=3
+            1,75 KByte mehr Programmspeicher. Ohne eingebaute Karte startet das System nach jedem Programm neu.
+endchoice
+endmenu
+
+menu "Bildschirm"
+
+config SYSTEM_ADM3A
+    bool "Steuerzeichen des ADM-3A"
+    default n
+    help
+        source=setup.mac adm3a=1
+        Für Programme, die auf dieses Terminal eingestellt sind.
+
+endmenu
+
+menu "Systemfunktionen"
+
+config SYSTEM_BCD_UHR
+    bool "Uhr"
+    help
+        source=setup.mac uhrvar=1
+        Fragt beim Start nach der Zeit und zeigt sie rechts oben an.
+
+config SYSTEM_DATUM
+    bool "Datum zur Uhr"
+    default n
+    braucht SYSTEM_BCD_UHR "das Datum führt die Uhr"
+    help
+        source=setup.mac datvar=1
+        Fragt beim Start auch nach dem Datum.
+
+config SYSTEM_STOP_FUNCTION
+    bool "STOP-Taste"
+    default y
+    help
+        source=setup.mac stpvar=1
+        Hält das System jederzeit an: K7672 Taste BREAK, K7609 Code 10H. Danach druckt CLEAR bzw. Code 18H den Bildschirm.
+
+config SYSTEM_MONITOR
+    bool "BIOS-Monitor"
+    default n
+    help
+        source=setup.mac monitor=1
+        Speicher und Register jederzeit ansehen: K7672 Taste ALT1, K7609 Umschalttaste mit Code 10H.
+
+config SYSTEM_FEHLERMELDUNGEN
+    bool "Ausführliche Fehlermeldungen"
+    default n
+    help
+        source=setup.mac errvar=1
+        Das BIOS nennt z. B. bei Diskettenfehlern die Ursache.
+
+endmenu
+
+menu "Drucker und Kopplung"
+
+config SYSTEM_SERIAL_IOBTTY
+    string "Drucker 1: Übertragung (iobtty)"
+    pruefe schnittstelle_sio
+    help
+        source=setup.mac iobtty=hexstring
+        0 = kein Drucker, sonst fünf Ziffern, z. B. 11710:
+        Parität (0 keine, 1 ungerade, 2 gerade), Stoppbits (1, 2, 3 = 1,5), Datenbits (5–8),
+        Baud (1 = 9600, 2 = 4800, 3 = 2400, 4 = 1200 … 9 = 75), Protokoll (0 DC1/DC3, 1 DTR, 2 Strombauch, 3 DTR/CTS).
+
+config SYSTEM_SERIAL_TTYDAT
+    string "Drucker 1: Datenport (ttydat)"
+    pruefe port
+    help
+        source=setup.mac ttydat=hexstring
+        ZIFSS 5ch, V.24 50h, Hauptdrucker 5eh (nur PRG 710).
+
+config SYSTEM_SERIAL_TTYSTA
+    string "Drucker 1: Statusport (ttysta)"
+    pruefe port
+    help
+        source=setup.mac ttysta=hexstring
+        ZIFSS 5dh, V.24 51h, Hauptdrucker 5fh (nur PRG 710).
+
+config SYSTEM_SERIAL_TTYCTS
+    string "Drucker 1: Sendetakt, CTC (ttycts)"
+    pruefe port
+    help
+        source=setup.mac ttycts=hexstring
+        ZIFSS und Hauptdrucker 58h, V.24 5ah. Am PRG 710-1 taktet 58h auch die Tastatur: dort nur 9600 Baud.
+
+config SYSTEM_SERIAL_TTYCTR
+    string "Drucker 1: Empfangstakt, CTC (ttyctr)"
+    pruefe port
+    help
+        source=setup.mac ttyctr=hexstring
+        Wie der Sendetakt.
+
+config SYSTEM_L2BAHN
+    string "Drucker 1: Spalte der zweiten Bahn (l2bahn)"
+    pruefe byte
+    help
+        source=setup.mac l2bahn=hexstring
+        0 = nur eine Bahn, sonst z. B. 138.
+
+config SYSTEM_SERIAL_IOBLPT
+    string "Drucker 2: Übertragung (ioblpt)"
+    pruefe schnittstelle_sio
+    help
+        source=setup.mac ioblpt=hexstring
+        Wie bei Drucker 1.
+
+config SYSTEM_SERIAL_LPTDAT
+    string "Drucker 2: Datenport (lptdat)"
+    pruefe port
+    help
+        source=setup.mac lptdat=hexstring
+
+config SYSTEM_SERIAL_LPTSTA
+    string "Drucker 2: Statusport (lptsta)"
+    pruefe port
+    help
+        source=setup.mac lptsta=hexstring
+
+config SYSTEM_SERIAL_LPTCTS
+    string "Drucker 2: Sendetakt, CTC (lptcts)"
+    pruefe port
+    help
+        source=setup.mac lptcts=hexstring
+
+config SYSTEM_SERIAL_LPTCTR
+    string "Drucker 2: Empfangstakt, CTC (lptctr)"
+    pruefe port
+    help
+        source=setup.mac lptctr=hexstring
+
+config SYSTEM_SERIAL_IOBUC1
+    string "Kopplung: Übertragung (iobuc1)"
+    pruefe uc1
+    help
+        source=setup.mac iobuc1=hexstring
+        0 = keine, sonst wie bei Drucker 1.
+
+config SYSTEM_SERIAL_UC1DAT
+    string "Kopplung: Datenport (uc1dat)"
+    pruefe port
+    help
+        source=setup.mac uc1dat=hexstring
+        V.24 50h. Am PRG 710-1 geht ZIFSS nicht: Dieselbe SIO bedient die Tastatur.
+
+config SYSTEM_SERIAL_UC1STA
+    string "Kopplung: Statusport (uc1sta)"
+    pruefe port
+    help
+        source=setup.mac uc1sta=hexstring
+
+config SYSTEM_SERIAL_UC1CTS
+    string "Kopplung: Sendetakt, CTC (uc1cts)"
+    pruefe port
+    help
+        source=setup.mac uc1cts=hexstring
+
+config SYSTEM_SERIAL_UC1CTR
+    string "Kopplung: Empfangstakt, CTC (uc1ctr)"
+    pruefe port
+    help
+        source=setup.mac uc1ctr=hexstring
+
+config SYSTEM_SERIAL_UC1BFL
+    string "Kopplung: Empfangspuffer (uc1bfl)"
+    pruefe byte
+    help
+        source=setup.mac uc1bfl=hexstring
+        0 bis 255 Zeichen, bei 9600 Baud mindestens 20.
+
+endmenu

@@ -321,7 +321,7 @@ menu "Drucker und Kopplung"
 
 config SYSTEM_SERIAL_IOBTTY
     string "Drucker 1: Übertragung (iobtty)"
-    pruefe schnittstelle_k8915
+    pruefe schnittstelle_sio
     help
         source=setup.mac iobtty=hexstring
         0 = kein Drucker, sonst fünf Ziffern, z. B. 11710:
@@ -365,7 +365,7 @@ config SYSTEM_L2BAHN
 
 config SYSTEM_SERIAL_IOBLPT
     string "Drucker 2: Übertragung (ioblpt)"
-    pruefe schnittstelle_k8915
+    pruefe schnittstelle_sio
     help
         source=setup.mac ioblpt=hexstring
         Wie bei Drucker 1.

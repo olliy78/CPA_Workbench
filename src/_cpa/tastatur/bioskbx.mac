@@ -1,13 +1,18 @@
 ;****************************************************
-;	Tastatur K7672 am K8915 (SIO 2, Kanal B der ATS)
+;	Tastaturen K7672 und K7609 (Auswahl mit "tast")
 ; Nach dem Treiber des PC 1715 vom 15.04.88
 ;
+; K7672 am K8915 und K7672.03 am PRG 710-1, seriell:
 ; Die Tastatur laeuft wie unter SCPX im DCP-Betrieb: Sie sendet die Tasten-
 ; nummern des PC/XT, beim Loslassen mit Bit 7 = 1. Nur so sind alle Funktions-
 ; und Kursortasten unterscheidbar. Kursor- und Sondertasten kommen als Umschalt-
 ; oder Strg-Taste mit einer Taste des Ziffernblocks, das sind bis zu vier
 ; Zeichen hintereinander. Deshalb wird im Interrupt empfangen, der 25-ms-Takt
 ; allein waere zu langsam. Das Umkodieren macht dieser Treiber.
+;
+; K7609 am PRG 710, abgetastet vom Tastaturcontroller 8279:
+; Je Tastendruck ein Code, kein Loslassen. Der Controller puffert 8 Tasten,
+; der 25-ms-Takt genuegt.
 ;****************************************************
 
  if1
@@ -38,6 +43,7 @@ kbdst:
 	ret
  ENDIF
 
+ IF tast eq k7672
 ; Zeichen der Tastatur da
 ;------------------------
 ivkbd	equ	intvsy+0ch	;Interruptvektor
@@ -49,6 +55,7 @@ kbdint:	ld	(intsp),sp
 	push	bc
 	call	kbdsti
 	jp	intrbc
+ ENDIF
 
 kbdsti:				;kbdst-Aufruf intern
 kbdstz:	call	kbdst1		;Taste neu gedrueckt ? 
@@ -65,7 +72,10 @@ kbdstw:	call	kbdst1		;auf naechsten Tastendruck warten
 	jr	z,kbdstw
  ENDIF
 	jr	kbdstz		;auf neuen Tastendruck testen
-kbdsnt:	call	kbdout		;evtl. Zeichen an Tastatur
+kbdsnt:
+ IF tast eq k7672
+	call	kbdout		;evtl. Zeichen an Tastatur
+ ENDIF
 
 	ld	a,(0ffffh)	;erstes Pufferzeichen
 crtm32	equ	$-2		;wird vom Kaltstart modifiziert
@@ -208,6 +218,7 @@ crtm34	equ	$-2
 
 ;-------------------------------------------------------------
 
+ IF tast eq k7672
 ; Test, ob Taste (neu) gedrueckt
 ;===============================
 ; Verfolgt nebenbei Umschalt-, Strg- und Feststelltaste
@@ -385,6 +396,78 @@ kbdrcx:	ld	c,cign
 kbdrc5:	ld	a,c
 	ret
 
+ ELSE ;tast eq k7609
+; Test, ob Taste (neu) gedrueckt
+;===============================
+; Verfolgt nebenbei Strg und CASE
+; o AF	=00 und Z=1	keine Taste
+;	=FF und Z=0	es ist eine Taste gedrueckt
+kbdst1:	in	a,(kbdscs)
+	inc	a
+	ret	z		;0FFH: kein Controller da
+	dec	a
+	and	7		;Zahl der wartenden Tasten
+	ret	z
+	in	a,(kbdsci)
+	and	7fh
+	ld	hl,kbdmod
+	cp	28h		;Strg, gilt fuer die naechste Taste
+	jr	z,kbdst2
+	cp	68h		;CASE
+	jr	z,kbdst3
+	ld	(kbdlch),a	;Taste fuer Auswertung merken
+	xor	a
+	dec	a		;A=ff, ret nz
+	ret
+kbdst2:	set	kbmctl,(hl)
+	jr	kbdst1
+kbdst3:	ld	a,(hl)
+	xor	1 shl kbmcap
+	ld	(hl),a
+	jr	kbdst1
+
+kbdmod:	db	0		;Zustand der Umschalttasten
+kbmctl	equ	1		;Strg
+kbmcap	equ	2		;Gross- und Kleinbuchstaben vertauscht
+
+; Taste umkodieren
+;=================
+kbdrch:	ld	a,0		;letzte Taste
+kbdlch	equ	$-1
+	ld	e,a
+	ld	d,0
+	ld	hl,kbdcpt
+	add	hl,de
+	ld	a,(hl)
+	ld	hl,kbdmod
+	ld	b,(hl)
+	res	kbmctl,(hl)
+	or	a
+	jp	m,kbdrc2	;Sondertaste
+	bit	kbmcap,b
+	jr	z,kbdrc1
+	ld	c,a
+	and	5fh
+	cp	'A'
+	jr	c,kbdrc3
+	cp	'Z'+1
+	jr	nc,kbdrc3
+	ld	a,c
+	xor	20h		;nur Buchstaben gross <-> klein
+	ld	c,a
+kbdrc3:	ld	a,c
+kbdrc1:	bit	kbmctl,b	;Strg?
+	ret	z
+	cp	40h
+	ret	c		;ohne Entsprechung
+	and	1fh
+	ret
+kbdrc2:	bit	kbmctl,b
+	ret	z
+	and	0bfh		;Sondertaste mit Strg
+	ret
+ ENDIF ;tast
+
 ; Suchen, ob Taste (A) umzukodieren entspr. Stringtab ab (HL)
 ; ret z:	nicht gefunden, A unveraendert
 ; ret nz:	gefunden, A unveraendert
@@ -458,7 +541,10 @@ kbdslm:	ld	hl,lampbf
 ; Achtung! Diese Routine wird auch aus Interrupt-Routine
 ; aufgerufen (EI/DI darf hier nicht auftreten!!)
 ; Fuer Fehler, Hardcopy usw. hat die K7672 keine Lampen. Statt der Fehler-
-; lampe ertoent ihr Summer.
+; lampe ertoent ihr Summer. Die K7609 hat gar keine Lampen.
+ IF tast eq k7609
+lampen:	ret
+ ELSE
 lampen:	ld	a,(lampbf)
 	and	1 shl lmperr
 	ld	hl,kbdlbl
@@ -471,6 +557,7 @@ lampen:	ld	a,(lampbf)
 	out	(kbdsci),a
 	ret
 kbdlbl:	db	0
+ ENDIF
 
 ; virtuelle Tastencodes (unabhaengig vom Tastaturtyp)
 ;====================================================
@@ -555,6 +642,7 @@ cign	equ	0ffh			;Taste ignorieren
 
 kbdcpb	equ	lmpsl0
 
+ IF tast eq k7672
 ; Tastentabellen, Index ist die Tastennummer 01h..53h, dahinter 79h..7dh
 ;=======================================================================
 ; Beschriftung ohne Umlaute, wie auf den Tasten links (] \ [ statt U O A Umlaut)
@@ -591,6 +679,30 @@ kbdcps:	db	1bh,'!"@$%&/()=?`',7fh		;01-0E
 	.printx * Tastentabellen verschieden lang
 	error
 	endif
+
+ ELSE ;tast eq k7609
+; Tastentabelle, Index ist der Code des 8279: Bit 6 = Umschalttaste,
+; Bit 5..3 Zeile, Bit 2..0 Spalte. Welche der unbeschrifteten Kappen die
+; Codes 10h, 18h und 28h liefert, ist nicht gesichert.
+;===================================================================
+kbdcpt:	db	'12345678',7fh,'$-09>]['	;00-0F
+	db	pffc,'%,po@  '			;10-17 STOP
+	db	zblmin,kcurup,'#lk   '		;18-1F Hardcopy
+	db	'qwertzui',cign,'asdfghj'	;20-2F
+	db	'yxcvbnm',0dh			;30-37
+	db	1bh,kcurri,kcurlf,kcurdw,09h,'   ' ;38-3F ST Kursor TB
+; mit Umschalttaste
+	db	':/*()=.+',7fh,'&!',27h,'?<}{'	;40-4F
+	db	pfec,'_;PO`  '			;50-57 Monitor
+	db	pf0c,'^"LK   '			;58-5F
+	db	'QWERTZUI',cign,'ASDFGHJ'	;60-6F
+	db	'YXCVBNM',0dh			;70-77
+	db	03h,'~\|',09h,'   '		;78-7F
+	if	$-kbdcpt ne 80h
+	.printx * Tastentabelle hat nicht 128 Eintraege
+	error
+	endif
+ ENDIF
 
 ; String-Umkodierungstabellen
 ;============================

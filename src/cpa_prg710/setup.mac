@@ -1,0 +1,207 @@
+;SETUP.MAC
+;=====================================================================
+; CP/A, gemeinsame Quellen: Einstellungen fuer PRG 710 und PRG 710-1
+; Beide unterscheiden sich fuer CP/A nur in der Tastatur ("tast"). Die
+; Ausfuehrung der K5122 erkennt der Kaltstart selbst.
+; Wird von BIOS.MAC (src/_cpa/kern) eingebunden. Nur equ's, Makros und
+; Kommentare, kein Code: M80 erlaubt in einer INCLUDE-Datei kein
+; weiteres INCLUDE.
+; Die Namen der Karten (K2526, K5122 ...) sind in BIOS.MAC vereinbart.
+;=====================================================================
+
+;------------------------------------------------------------
+;	Hardware
+;------------------------------------------------------------
+dev	equ	prg710
+tast	equ	k7672	;Tastatur: k7672 PRG 710-1, k7609 PRG 710
+cpu	equ	k2521
+cpuclk	equ	25	;Takt der CPU; 25 bei 2,5Mhz; 40 bei 4,0Mhz
+fdc	equ	k5122
+crt	equ	k7024
+ramkb	equ	64	;RAM-Groesse in Kilobytes
+sysctc	equ	80h	;System-CTC, Kanal 0
+tim1sw	equ	1	;Kanal 2 und 3 sind zwar verbunden, aber nur mit 1 greift der
+			;Ausweg bei Gleichlauf von Uhrtakt und Diskette (biosdskt.mac)
+			;=0: 1-s-Takt aus CTC-Kanal 3 hinter Kanal 2 (Kaskade)
+			;=1: 1-s-Takt gezaehlt aus dem 25-ms-Takt (Kanal 3)
+
+;------------------------------------------------------------
+;	Bildschirmpuffer
+; Port 0E8H stellt je Seite zu 4 KByte ein, was sie zeigt; die Seite steht in
+; A12-A15 der E/A-Adresse. Seite F = 0FFH: F800H-FFFFH Bildschirm der K7024,
+; F000H-F7FFH bleibt RAM. = 0F0H: alles RAM. Der Treiber muss unter 0F800H
+; liegen (prueft BIOS.MAC), darueber liegen nur Puffer, Stacks und Vektoren.
+;------------------------------------------------------------
+bsanf2	equ	0f800h		;Anfang Bildschirmpuffer BAB2
+bsanf1	equ	bsanf2+400h	;Anfang Bildschirmpuffer BAB1
+crtbfl	aset	0		;benoetigter Bildschirmpuffer im Haupt-RAM
+				;400h/800h, wenn Bildschirm nicht weggeschaltet
+				;0   , wenn Bildschirm nicht im Haupt-RAM,
+				;dann Makros 'crton', 'crtoff' definieren!
+; Bildschirmpuffer ein-/ausblenden, nur Reg. BC,HL; kein Stack!
+crton	MACRO
+	ld	bc,0ffe8h
+	out	(c),b
+	ENDM
+crtoff	MACRO
+	ld	bc,0f0e8h
+	out	(c),b
+	ENDM
+
+;------------------------------------------------------------
+;	RAM-Floppy (Laufwerk M:), hoechstens eine
+;------------------------------------------------------------
+oss	equ	0	;OSS-Karte am PRG nicht unterstuetzt
+em256	equ	0	;=0 ,wenn keine 16-Bit-Erweiterung
+						;=1 ,wenn 16-Bit-Erweiterung vorhanden
+em256adr equ	4000h	;256k-RAM wird vom U880 unter Adr.
+			;4000..07FFFH angesprochen
+			;!! 0 nicht moeglich wegen Konflikt mit Kaltstart
+modadr	equ	0a8h	;Moduladresse der em256
+mkd256	equ	0	; =0, ohne RAM-Floppy
+							; =1, mit
+raf	equ	0 ;=0 ,wenn keine RAF-Karte
+					;=1 ,wenn RAF-Karte(n) vorhanden
+raf_d	equ	88h	;Basis-E/A-Adr fuer RAF-Karte(n)
+raf_nb	equ	4	;1..4, zu testende Karten ab 'raf_d'
+rafpar	equ	0	;=0, wenn ohne Parity-Kontrolle
+			;=1, wenn mit Parity-Kontrolle
+			;    und nichtzerstoerender Formatierung
+			;=2, wenn mit Parity-Kontrolle
+			;    und zerstoerender Formatierung (schneller)
+rna	equ	0 ;=0 ,wenn keine NANOS-RAF-Karte
+					;=1 ,wenn mindestens eine NANOS-RAF-Karte da
+rna_nb	equ	1		;0..4, Zahl der vorhandenen NANOS-RAF-Karten
+rna_d1	equ	0c0h	;Basis-E/A-Adr fuer NANOS-RAF-Karte 1, 8 E/A-Adr. ben.
+rna_d2	equ	0c8h	;Basis-E/A-Adr fuer NANOS-RAF-Karte 2, 8 E/A-Adr. ben.
+rna_d3	equ	0d0h	;Basis-E/A-Adr fuer NANOS-RAF-Karte 3, 8 E/A-Adr. ben.
+rna_d4	equ	0d8h	;Basis-E/A-Adr fuer NANOS-RAF-Karte 4, 8 E/A-Adr. ben.
+rna_w	equ	0ff00h	;Window-Bereich (256 Bytes auf 256er Grenze)
+
+;------------------------------------------------------------
+;	Kaltstart und Warmstart
+;------------------------------------------------------------
+ IF1
+coldcm	MACRO
+kltbef: db	'DIR *.COM',0 ;;'DIR.COM'	;;0 bis 127 Zeichen
+							;;z.B. auch 'SUBM AUTOEXEC' analog IBM XT
+	ds	kltbef+127-$,0	;;Rest fuer Patch kltbef freih.
+				;;dadurch spaeter ohne Neuuebers. aenderbar
+	ENDM
+ ENDIF
+cldcmx	equ	0		;=0, wenn Kommando nur bei Kaltstart
+				;    nach Einschalten auszufuehren
+				;=1, wenn Kommando auch bei RESET
+				;    auszufuehren
+wbootv	equ	0
+;		=0:	CCP-Kopie im BIOS (2K grosser Puffer)
+;		=1:	keine CCP-Kopie, Warmstart=Kaltstart
+;			(Kaltstart-Kommando sollte leer sein!)
+;		=2:	keine CCP-Kopie, CCP aus File '@os.com'
+;		=3:	CCP-Kopie in RAM-Floppy (RAM-Floppy
+;			dann um 2K kleiner),
+;			wenn keine RAM-Floppy vorhanden
+;			(siehe "Hauptspeicher"), so wie wbootv=1
+;		=4:	keine CCP-Kopie, CCP aus File '@ccp.com'
+;			selbstversch. vor BDOS o. Treiber geladen
+
+;------------------------------------------------------------
+;	Funktionen
+;------------------------------------------------------------
+mprot	equ	0	;Speicherschutz hardware-maessig nicht moeglich
+monitor equ	0	;=1: mit  BIOS-Monitor
+;			 =0: ohne
+stpvar	equ	1	;=1: mit Unterstuetzung STOP-Funktion
+			;=0: ohne,
+			;    es werden auch alle Drucker-Sondert. ign.
+errvar	equ	1	;=1: mit BIOS-Fehlermeludngen
+			;=0: ohne
+uhrvar	equ	0	;=1: mit BCD-Uhr (Platz siehe "bcduhr")
+;			 =0: ohne
+datvar	equ	0	;=1 mit, =0 ohne Verwaltung des Datums
+iobvar	equ	1	;=1: mit IOBYTE-Unterstuetzung
+			;=0: ohne (wie IOBYTE=00h)
+
+;------------------------------------------------------------
+;	Drucker und Kopplung (Format PSCBT siehe BIOS.MAC)
+;------------------------------------------------------------
+iobtty equ      11710   ;ung. P. ;  1 Stbit; 7 Bit 9600; DC1/DC3
+ttydat equ      5ch     ;ZIFSS
+ttysta equ      5dh
+ttycts equ      58h	;Takt auch der K7672: dort nur 9600 Baud
+ttyctr equ      58h
+ioblpt	equ	0	;keiner; z.B. 11710 fuer SD1152, K63xx
+lptdat	equ	50h	;V.24
+lptsta	equ	51h
+lptcts	equ	5ah
+lptctr	equ	5ah
+iobuc1	equ	01811	;ohne P.;1 Stbit;8 Bit;9600;DTR
+;UC1 stellt Interruptvektor und Betriebsart der ganzen SIO ein. Auf der SIO
+;mit der K7672 (5CH-5FH) ginge diese danach nicht mehr!
+uc1dat	equ	50h	;V.24
+uc1sta	equ	51h
+uc1cts	equ	5ah
+uc1ctr	equ	5ah
+uc1bfl	equ	20		;Laenge des UC1:-Puffers
+				;muss z.B. 2k Bildschirmrollen abfangen!
+				;d.h. >=20 bei 9600 bd
+l2bahn	equ	0		;>0: Position fuer 2. Bahn (i.a. 138)
+				;=0: keine 2. Bahn unterst.
+
+;------------------------------------------------------------
+;	Disketten und Festplatte (Format DSZTT siehe BIOS.MAC)
+;------------------------------------------------------------
+@write	equ	1	;bei <>0 auch Schreiben auf Disketten unterst.
+diskA	equ	11580
+diskB	equ	11580
+diskC	equ	0
+diskD	equ	0
+format	equ	1	;=1 mit, =0 ohne Routinen fuer autom. Formaterkennung
+@fsys	equ	0	;=1 mit, =0 ohne Systemspuren fuer Standardformat
+dbufsz	equ	10		;2**dbufsz = Pufferlaenge
+hdsk	equ	0	;=1, wenn HardDisk zu unterstuetzen
+
+;------------------------------------------------------------
+;	Tastatur
+;------------------------------------------------------------
+ IF tast eq k7609
+kbdsci	equ	0c8h	;8279 Daten
+kbdscs	equ	0c9h	;Status
+ ELSE
+kbdsci	equ	5eh	;Zeichen E/A
+kbdscs	equ	5fh	;Status
+kbdsct	equ	58h	;CTC, Takt
+ ENDIF
+kbdbl	equ	20	;1..47, Zahl zu puffernder Zeichen
+			;Weniger als 47 laesst auch bei Arbeit
+			;mit Statuszeile am Speicherende Bytes
+			;als BIOS-Patch-Bereich frei.
+costu	equ	10	;>=0
+			;bei =0 werden Verw.routinen eingespart
+			;bei >0 Mindestlnge fuer Nutzer-Strdef.
+			;    Tab. liegt direkt vor Int.vektoren
+			;    und ist evtl. groesser!
+
+;------------------------------------------------------------
+;	Bildschirm
+;------------------------------------------------------------
+bsinic	equ	84h	;Steuerzeichen fuer Bildschirmzustand
+;			 nach dem Loeschen des Bildschirms
+;			 bei Kaltstart
+;			 z.B. auf 86h fuer andere Helligkeit
+escpc	equ	1	;=1 fuer Unterstuetzung 1b 5e xx und 1b 5f xx
+			;=0 fuer fehlende Unterstuetzung
+inslin	equ	1	;=1, wenn InsLine und DelLine zu unterstuetzen
+			;=0 sonst
+adm3a	equ	0	;=1, wenn auch Unterst. einiger ADM3A-St.zeich.
+;			 =0, wenn nur SCP-Steuerz.
+umlaut	equ	0	;=1 mit Umcodierungsmoeglichkeit
+			;=0 ohne	-"-
+cpastz	equ	0	;die K7024 zeigt keine 25. Zeile
+bsauto	equ	0	;Bildschirmformat nicht abfragbar
+bab2	equ	1	;24*80 Zeichen
+stzfrm	equ	05h
+
+; Zusaetze nur am A5120
+anzgide	equ	0
+rtcgun	equ	0

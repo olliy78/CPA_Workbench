@@ -19,6 +19,11 @@
  IF fdc eq k5122
 ;; Das Markensignal MKE gibt es in beiden Polaritaeten. Sein Ruhepegel verraet,
 ;; welche Ausfuehrung der Karte steckt (wie im Lade-ROM und BIOS des K8915).
+;; Das Lade-ROM kann das Marken-FF gesetzt hinterlassen: erst ruecksetzen.
+	ld	a,0fh		;; Steuer-A: byte-Ausgabe
+	out	(flcoac),a
+	ld	a,0fdh		;; Ruhewert: MR = 1, AMF aus
+	out	(flcoad),a
 	ld	a,0f7h		;; eeee aeee
 	out	(flcobc),a
 	in	a,(flcobd)

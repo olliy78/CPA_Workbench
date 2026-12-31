@@ -166,6 +166,12 @@ NANOS = {'RAMDISK_NONE': None, 'RAMDISK_OSS': None, 'RAMDISK_NANOS': 'y', 'NANOS
     ('cpa_k8915', {'SERIAL_IOBUC1': '01811', 'SERIAL_UC1DAT': '40h', 'SERIAL_UC1STA': '41h'}, None),
     ('cpa_k8915', {'SERIAL_IOBUC1': '01811', 'SERIAL_UC1DAT': '50h', 'SERIAL_UC1STA': '41h'}, 'Tastatur'),
     ('cpa_k8915', {'SERIAL_IOBTTY': '00005'}, 'möglich sind'),
+    ('cpa_prg710', {'SERIAL_IOBUC1': '01811', 'SERIAL_UC1DAT': '50h', 'SERIAL_UC1STA': '51h'}, None),
+    ('cpa_prg710', {'SERIAL_IOBUC1': '01811', 'SERIAL_UC1DAT': '5ch', 'SERIAL_UC1STA': '5dh'}, 'Tastatur'),
+    ('cpa_prg710', {'SERIAL_IOBTTY': '11710', 'SERIAL_TTYDAT': '5eh'}, 'Tastatur'),
+    ('cpa_prg710', {'SERIAL_IOBTTY': '11740', 'SERIAL_TTYCTS': '58h'}, '9600'),
+    ('cpa_prg710', {'SERIAL_IOBTTY': '11740', 'SERIAL_TTYDAT': '5eh', 'SERIAL_TTYCTS': '58h',
+                    'GERAET_PRG710_1': None, 'GERAET_PRG710': 'y'}, None),
 ])
 def test_regeln_der_anderen_varianten(kconfig, grund, werte, teil):
     vergleiche(kconfig, grund, werte, teil)

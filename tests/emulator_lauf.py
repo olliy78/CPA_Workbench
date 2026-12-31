@@ -9,9 +9,10 @@ CPA_EMU_UHR: Antwort auf die erste Frage nach der Uhrzeit: "ESC" oder "WARTEN" (
 
 <image.hfe> "-": ohne Diskette, das System startet von der GIDE-Platte und meldet sich mit C>.
 <befehl> "programm|antwort|antwort": die Antworten folgen im Abstand von 12 s; ein einzelnes
-    Zeichen ohne ENTER, „0x67“ die Taste an diesem Platz der Tastaturmatrix (K7672).
+    Zeichen ohne ENTER, „0x67“ die Taste an diesem Platz der Tastaturmatrix (K7672, K7609).
+    „DISKETTE RAUS“ und „DISKETTE REIN“ betreffen Laufwerk A.
 
-K8915: Das Lade-ROM wartet nach dem Selbsttest auf ENTER.
+K8915, PRG 710 und 710-1: Das Lade-ROM wartet auf ENTER (PRG 710: ET).
 
 Ausgabe: JSON-Liste, je Befehl der Bildschirmtext danach (Eintrag 0: nach dem Start).
 """
@@ -93,6 +94,16 @@ if maschine.startswith('k8915'):
         e.run(3_000_000)
         if '<ENTER' not in schirm():
             break
+if maschine.startswith('prg710'):
+    bis(80_000_000, 'NKM-LOADER')
+    for _ in range(5):                                  # 710 sieht vor der Taste erst nach den Laufwerken
+        druecke(EINGABE)
+        for _ in range(100):
+            e.run(400_000)
+            if 'NKM' not in schirm():
+                break
+        if 'NKM' not in schirm():
+            break
 # Der kleine Bildschirm zeigt im falschen Format nur den Anfang der Startmeldung, dort fehlt „HH:MM“.
 prompt = 'C>' if image == '-' else 'A>'
 frage = 'Uhrzeit' if 'CPA_EMU_UHR' in os.environ else 'HH:MM'
@@ -114,7 +125,11 @@ for befehl in befehle:
     tippe(programm)
     e.run(30_000_000)
     for antwort in antworten:
-        if antwort.startswith('0x'):
+        if antwort == 'DISKETTE RAUS':
+            e.unmount_disk(0)
+        elif antwort == 'DISKETTE REIN':
+            e.mount_disk(0, image, format_, False)
+        elif antwort.startswith('0x'):
             druecke(0x03000000 | int(antwort, 16))      # TASTE_BASE, app/ui/keyboard_k7672.py
         else:
             druecke(ord(antwort)) if len(antwort) == 1 else tippe(antwort)

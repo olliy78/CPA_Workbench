@@ -16,7 +16,7 @@ from conftest import PROJEKT
 from cpa_kconfig_parser import KconfigChoice, KconfigMenu, parse_kconfig
 from cpa_regeln import optionen, pruefe
 
-VARIANTEN = ['bc_a5120', 'bc_a5120_920615', 'cpa_a5120', 'cpa_k8915', 'cpa_pc1715', 'gide_a5120', 'pc_1715']
+VARIANTEN = ['bc_a5120', 'bc_a5120_920615', 'cpa_a5120', 'cpa_k8915', 'cpa_pc1715', 'cpa_prg710', 'gide_a5120', 'pc_1715']
 
 PORTS = {'V24': ('50h', '51h', '0ch', '0ch'), 'IFSS': ('5eh', '5fh', '58h', '58h'),
          'IFSS2': ('52h', '53h', '0ch', '0ch'), 'PIO': ('54h', '56h', '0', '0'),
@@ -25,7 +25,10 @@ PORTS = {'V24': ('50h', '51h', '0ch', '0ch'), 'IFSS': ('5eh', '5fh', '58h', '58h
          'P-IFSSA': ('14h', '16h', '10h', '11h'), 'P-IFSSB': ('15h', '17h', '12h', '12h'),
          # K8915
          'K-V24': ('40h', '41h', '48h', '48h'), 'K-DRUCKER': ('42h', '43h', '4ah', '4ah'),
-         'K-DFUE': ('50h', '51h', '58h', '58h')}
+         'K-DFUE': ('50h', '51h', '58h', '58h'),
+         # PRG 710 und 710-1, der Hauptdrucker nur am 710
+         'R-V24': ('50h', '51h', '5ah', '5ah'), 'R-ZIFSS': ('5ch', '5dh', '58h', '58h'),
+         'R-HAUPT': ('5eh', '5fh', '58h', '58h')}
 
 
 def geraet(name, typ, ports='V24'):
@@ -75,6 +78,14 @@ DRUCKER_K8915 = [{**geraet('TTY', *t), **geraet('LPT', *p)} for t, p in (
     (('01811', 'K-DFUE'), ('11710', 'K-DRUCKER')))]
 UC1_K8915 = [geraet('UC1', '0'), geraet('UC1', '01811', 'K-V24'), geraet('UC1', '11710', 'K-DRUCKER'),
              geraet('UC1', '01813', 'K-V24')]
+DRUCKER_PRG = [{**geraet('TTY', *t), **geraet('LPT', *p)} for t, p in (
+    (('0',), ('0',)),
+    (('11710', 'R-ZIFSS'), ('01811', 'R-V24')),
+    (('01813', 'R-V24'), ('11710', 'R-HAUPT')),
+    (('11742', 'R-HAUPT'), ('01813', 'R-V24')),
+    (('11742', 'R-V24'), ('11710', 'R-ZIFSS')))]
+UC1_PRG = [geraet('UC1', '0'), geraet('UC1', '01811', 'R-V24'), geraet('UC1', '11710', 'R-ZIFSS'),
+           geraet('UC1', '01813', 'R-V24')]
 NANOS = [{f'SYSTEM_NANOS_ADR{i}': a for i, a in enumerate(satz, 1)}
          for satz in (('0c0h', '0c8h', '0d0h', '0d8h'), ('0a0h', '0a8h', '0b0h', '0b8h'))]
 # RTC oder eigene Uhr, das Datum nur zu letzterer: drei Optionen, vier zulässige Fälle.
@@ -106,6 +117,7 @@ def _faktoren(kconfig, variante):
     alle = variante.startswith('cpa_')
     geraete = ([DRUCKER_1715_ALLE if alle else DRUCKER_1715, UC1_1715] if variante.endswith('1715') else
                [DRUCKER_K8915, UC1_K8915] if variante.endswith('k8915') else
+               [DRUCKER_PRG, UC1_PRG] if variante.endswith('prg710') else
                [DRUCKER_ALLE if alle else DRUCKER, UC1])
     for f in geraete + TEXTE:                             # nur Felder, die es in dieser Variante gibt
         if set(f[0]) <= set(opt):
@@ -114,6 +126,9 @@ def _faktoren(kconfig, variante):
     if 'SYSTEM_RTCGUNX' in opt:
         faktoren = [f for f in faktoren if not set(f[0]) <= set(UHREN[0])] + [UHREN]
 
+    for f in faktoren:
+        if 'SYSTEM_GERAET_PRG710' in f[0]:                 # am 710 sind alle Schnittstellen frei
+            f.reverse()
     # Grundkonfiguration: Was etwas anderes voraussetzt, ist aus, das Vorausgesetzte an.  Dann
     # ist jeder Wert für sich zulässig, und was zu zweit nicht geht, liegt an genau diesem Paar.
     feinde = {o.nicht_mit[0] for o in opt.values() if o.nicht_mit}

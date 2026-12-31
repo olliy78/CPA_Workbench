@@ -131,8 +131,8 @@ PRUEFER = {'port': _port, 'port_uc1_k8915': _port_uc1_k8915, 'statuszeile': _sta
            'schnittstelle0178': lambda w: _schnittstelle(w, typen='01', pio='78'),
            # Gemeinsame Quellen (src/_cpa): alle Treiber, die PIO-Treiber auch nebeneinander.
            'schnittstelle_alle': lambda w: _schnittstelle(w, typen='0123', pio='56789'),
-           # K8915: kein PIO-Drucker, die üblichen Adressen 54H bis 57H gehören der Tastatur-SIO.
-           'schnittstelle_k8915': lambda w: _schnittstelle(w, typen='0123', pio=''),
+           # K8915 (54H bis 57H gehören der Tastatur-SIO) und PRG: kein PIO-Drucker.
+           'schnittstelle_sio': lambda w: _schnittstelle(w, typen='0123', pio=''),
            'uc101': lambda w: _schnittstelle(w, uc1=True, typen='01', pio='5')}
 
 
@@ -204,6 +204,31 @@ def _gide_adresse(opt, wert):
             yield f'{feld.label}: „{text}“ belegt schon die {name}'
 
 
+def _tastatur_sio(opt, wert):
+    """PRG 710-1: Die Tastatur teilt sich SIO (5CH bis 5FH) und Takt (58H) mit den Druckern."""
+    if wert('SYSTEM_GERAET_PRG710_1') != 'y':
+        return
+
+    def port(name):
+        text = wert(name)
+        return None if name not in opt or _port(text) else int(text.rstrip('hH') or '0', 16)
+    for geraet in ('TTY', 'LPT', 'UC1'):
+        uebertragung = wert(f'SYSTEM_SERIAL_IOB{geraet}')
+        if not treiber(uebertragung):
+            continue
+        for teil in ('DAT', 'STA'):
+            name = f'SYSTEM_SERIAL_{geraet}{teil}'
+            # Der Koppeltreiber stellt Interruptvektor und Betriebsart der ganzen SIO ein (bioschdc.mac).
+            if port(name) in ((0x5C, 0x5D, 0x5E, 0x5F) if geraet == 'UC1' else (0x5E, 0x5F)):
+                yield f'{opt[name].label}: „{wert(name)}“ geht nicht: dort hängt am PRG 710-1 die Tastatur'
+                break
+        for teil in ('CTS', 'CTR'):
+            name = f'SYSTEM_SERIAL_{geraet}{teil}'
+            if port(name) == 0x58 and uebertragung[-2:-1] != '1':
+                yield f'{opt[name].label}: Kanal 58h taktet am PRG 710-1 auch die Tastatur, dort gehen nur 9600 Baud'
+                break
+
+
 def pruefe(kconfig, config):
     """Was an der Konfiguration nicht geht, als Liste fertiger Sätze (leer = in Ordnung)."""
     opt = {c.name: c for c in optionen(kconfig)}
@@ -231,4 +256,5 @@ def pruefe(kconfig, config):
     maengel += _geraete(opt, wert)
     maengel += _nanos_karten(opt, wert)
     maengel += _gide_adresse(opt, wert)
+    maengel += _tastatur_sio(opt, wert)
     return maengel

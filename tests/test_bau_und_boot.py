@@ -27,7 +27,7 @@ def disktool(projekt, *args):
 def test_bau(gebaut, variante):
     projekt, zeilen = gebaut(variante)
     build = projekt / 'ergebnis'
-    groesse = 819200 if variante.endswith(('1715', 'k8915')) else 813824
+    groesse = 819200 if variante.endswith(('1715', 'k8915', 'prg710')) else 813824
     assert (build / 'cpadisk.img').stat().st_size == groesse
     assert (build / 'cpadisk.hfe').read_bytes()[:8] in (b'HXCPICFE', b'HXCHFEV3')
     assert 10_000 < (build / '@os.com').stat().st_size < 20_000
@@ -223,10 +223,50 @@ def test_k8915_tastatur_raf_und_monitor(projekt, maschine):
     assert re.search(r'A>diR m:.*\nM: PIP +COM', schirme[3]), schirme[3]
 
 
+@pytest.mark.bau
+def test_bootsektor_des_prg710(gebaut):
+    """Kennung und Lader, wie sie das Lade-ROM erwartet, und dahinter vollständig @os.com."""
+    projekt, _ = gebaut('cpa_prg710')
+    system = (projekt / 'ergebnis' / '@os.com').read_bytes()
+    for name in ('bootsec.bin', 'cpadisk.img'):
+        boot = (projekt / 'ergebnis' / name).read_bytes()[:20480]
+        assert boot[:5] == b'\x18\x03SYL'
+        assert boot[0x20:0x22] == b'\0\0'                 # sonst sucht CP/A hier das Verzeichnis
+        assert boot[0x80:][:len(system)] == system
+
+
+@pytest.mark.boot
+def test_prg710_1_tastatur_raf_und_monitor(projekt):
+    schirme = starte_1715(projekt, 'cpa_prg710', {'monitor': 1, 'raf': 1}, 'pip m:=pip.com', 'dir m:',
+                          '|d|x|0x67|i|0x26|r| M:', maschine='prg710-1', ausbau={'raf': 'raf128'})
+    assert re.search(r'M: PIP +COM', schirme[2].upper().rsplit('>', 2)[-2])
+    assert re.search(r'A>diR m:.*\nM: PIP +COM', schirme[3]), schirme[3]
+
+
+@pytest.mark.boot
+def test_prg710_tastatur_raf_und_monitor(projekt):
+    """K7609: Rücktaste (08H), CASE (68H), Strg (28H) als Codes des Tastaturcontrollers."""
+    schirme = starte_1715(projekt, 'cpa_prg710', {'tast': 9, 'monitor': 1, 'raf': 1}, 'pip m:=pip.com', 'dir m:',
+                          '|d|x|0x08|i|0x68|r|0x68| m:', 'xyz|0x28|x|dir m:', maschine='prg710', ausbau={'raf': 'raf128'})
+    assert re.search(r'M: PIP +COM', schirme[2].upper().rsplit('>', 2)[-2])
+    assert re.search(r'A>diR m:.*\nM: PIP +COM', schirme[3]), schirme[3]
+    assert re.search(r'M: PIP +COM', schirme[4].upper().rsplit('>', 2)[-2])
+
+
+@pytest.mark.boot
+@pytest.mark.parametrize('maschine, tast', [('prg710-1', 72), ('prg710', 9)])
+def test_prg710_neustart_ohne_diskette(projekt, maschine, tast):
+    """Findet der Neustart kein System, meldet sich das Lade-ROM; mit Diskette startet ENTER bzw. ET wieder."""
+    schirm = starte_1715(projekt, 'cpa_prg710', {'tast': tast, 'wbootv': 1},
+                         'pip|DISKETTE RAUS||DISKETTE REIN||', 'dir @os.com', maschine=maschine)[-1]
+    assert 'A: @OS' in schirm.upper(), schirm
+
+
 #: Variante → Maschine und Diskettenformat des Emulators
 MASCHINEN = {'bc_a5120': ('a5120', 'cpa780'), 'bc_a5120_920615': ('a5120', 'cpa780'),
              'gide_a5120': ('a5120', 'cpa780'), 'cpa_a5120': ('a5120', 'cpa780'), 'pc_1715': ('pc1715', 'cpa800'),
-             'cpa_pc1715': ('pc1715', 'cpa800'), 'cpa_k8915': ('k8915', 'cpa800')}
+             'cpa_pc1715': ('pc1715', 'cpa800'), 'cpa_k8915': ('k8915', 'cpa800'),
+             'cpa_prg710': ('prg710-1', 'cpa800')}
 
 
 @pytest.mark.boot

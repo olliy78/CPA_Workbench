@@ -108,6 +108,8 @@ def test_kombination(bauplatz, variante, nr):
             ausbau['konfig']['em'] = ausbau.pop('em')
     if maschine == 'k8915' and nr % 2:
         maschine = 'k8915-g2'
+    if config.get('CONFIG_SYSTEM_GERAET_PRG710') == 'y':
+        maschine = 'prg710'
     zeilen_schirm = 24
     if config.get('CONFIG_SYSTEM_BAB_1') == 'y':
         maschine, zeilen_schirm = 'pc1715-k7221', 16

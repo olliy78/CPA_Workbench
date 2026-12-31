@@ -486,7 +486,7 @@ mhdig1: inc	a
 ;	wiederholter Kaltstart
 ;*************************************************************
 kalts1:
- IF (cpu eq k2521) and (dev ne k8915)
+ IF (cpu eq k2521) and (dev ne k8915) and (dev ne prg710)
 	ld	hl,cboott
 	call	putmes
 kaltwt: di
@@ -504,6 +504,102 @@ cboott: db	0dh,0ah,'Kaltstart-Taste!',07h,07h
 	out	(0a8h),a	;ROM und Bildschirm einblenden
 	ld	sp,0f7e0h
 	jp	0462h
+ ENDIF
+ IF dev eq prg710
+; Neu laden wie das Lade-ROM, aber ohne auf ENTER bzw. ET zu warten: ROM wie
+; dort in den RAM kopieren und seine Unterprogramme benutzen. Beide ROMs haben
+; bei 006DH "CALL Floppy einrichten" und bei 03FDH den Sprung zum Lesen.
+	di
+	ld	hl,kltprt
+	ld	b,kltprl
+	ld	d,3		;CTC, PIO: Interrupt aus
+	call	kltstl
+	ld	b,kltsil
+	ld	d,18h		;SIO: Kanal ruecksetzen
+	call	kltstl
+	ld	bc,0e8h
+	ld	a,0fh
+	out	(c),a		;Seite 0: Lade-ROM
+	ld	hl,0
+	ld	de,1000h
+	ld	bc,400h
+	ldir
+	ld	bc,0e8h
+	ld	a,10h
+	out	(c),a		;Seite 0: RAM
+	ld	hl,1000h
+	ld	de,0
+	ld	bc,400h
+	ldir
+	ld	hl,kltpar
+	ld	de,0a00h	;hinter dem Bootsektor (1 KByte ab 400H)
+	ld	bc,13
+	ldir
+	xor	a
+	ld	(3fch),a	;Startlaufwerk 0, im ROM steht 0FFH
+	ld	sp,0d00h	;Stack und Interruptvektoren des ROMs
+	ld	a,0fh
+	ld	i,a
+	im	2
+	ld	hl,kltls
+	push	hl
+	ld	hl,(6eh)
+	jp	(hl)		;Floppy einrichten
+kltls:	ei
+	ld	iy,0a00h
+	call	3fdh		;Bootsektor lesen
+	di
+	ld	a,(0a0ah)
+	cp	80h		;gelesen?
+	jr	nz,kltrom
+	ld	hl,(402h)
+	ld	de,'YS'
+	sbc	hl,de		;Systemdiskette? (CY=0)
+	ei
+	jp	z,400h
+	di
+kltrom:			;sonst das ROM von vorn, es wartet auf die Taste
+ IF tast eq k7672
+; Im DCP-Betrieb liefert ENTER nicht das 0DH, das dieses ROM erwartet:
+; Tastatur in den Einschaltzustand
+	ld	a,5
+	out	(kbdscs),a
+	ld	a,68h		;Senden frei
+	out	(kbdscs),a
+	ld	hl,kltkbd
+	ld	b,kltkbl
+kltkb1:	in	a,(kbdscs)
+	and	4		;Sendepuffer leer?
+	jr	z,kltkb1
+	ld	a,(hl)
+	inc	hl
+	out	(kbdsci),a
+	djnz	kltkb1
+kltkb2:	ex	(sp),hl
+	ex	(sp),hl
+	djnz	kltkb2		;letzte Zeichen abwarten
+ ENDIF
+	xor	a
+	ld	(4000h),a	;18H hier hielte es fuer ein Programm
+	out	(0ebh),a	;Seitenumschaltung aus
+	jp	0
+kltstl:	ld	c,(hl)
+	inc	hl
+	out	(c),d
+	djnz	kltstl
+	ret
+ IF tast eq k7672
+kltkbd:	db	1bh,'[2;0y',0,0	;Neustart ohne Selbsttest
+kltkbl	equ	$-kltkbd
+ ENDIF
+kltprt:	db	80h,81h,82h,83h,58h,59h,5ah,5bh,11h,13h,15h,17h
+kltprl	equ	$-kltprt
+	db	51h,53h,5dh,5fh
+kltsil	equ	$-kltprt-kltprl
+; Auftrag an das ROM: Ladeadresse, Laenge, ab +11 Laufwerk/Kopf/Sektor, Spur
+kltpar:	db	0,0
+	dw	400h,200h
+	db	0,0,0,0,0,0,0
  ENDIF
  IF (cpu eq k2526) or (cpu eq c1715)
 	call	tim5of		;totlegen aller Interruptquellen
@@ -1014,7 +1110,7 @@ biosde	aset	@dsad	;*****Ende BIOS-Arbeitsbereiche*****
   IF (cpu eq k2521) and (fdc ne K5126) and (dev eq oem)
   printh  <linkmt @os=cpmbas,ccp,bdos,x:bios/p:>,@diff
   ENDIF
-  IF (cpu eq k2521) and (fdc ne K5126) and (dev eq K8915)
+  IF (cpu eq k2521) and (fdc ne K5126) and (dev ne oem)
   printh  <linkmt @os=cpubas,ccp,bdos,x:bios/p:>,@diff
   ENDIF
   IF cpu eq k2526
@@ -1042,6 +1138,10 @@ KALTST:				;Kaltstart-Initialisierung
 	ld	bc,0b0h*256+atsum
 	out	(c),b		;LED's am Front-Paneel aus
  ENDIF
+ IF dev eq prg710
+	ld	bc,0f0e8h
+	out	(c),b		;Seite F: RAM statt Bildschirm
+ ENDIF
 	ld	hl,kaltsc
 	ld	de,kaltsb
 	ld	bc,kaltsl
@@ -1052,7 +1152,7 @@ KALTST:				;Kaltstart-Initialisierung
  IF dev eq OEM
 kaltsb	equ	180h		;Basisadr fuer Kaltstartcode
  ENDIF
- IF dev eq K8915
+ IF (dev eq K8915) or (dev eq prg710)
 kaltsb	equ	9000H		;Basisadr fuer Kaltstartcode
 				;muss wegen Bildschirmumschaltung
 				;hinten liegen

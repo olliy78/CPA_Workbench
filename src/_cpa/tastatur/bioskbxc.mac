@@ -17,6 +17,15 @@ crtm43	equ	$-2
 	ld	(hl),0ffh	;Tabelle ist leer
  ENDIF
 
+ IF tast eq k7609
+	ld	hl,'90'
+	ld	(kbdtyp),hl	;;Startmeldung: K7609
+;; wie im Lade-ROM: codierte Abtastung, alles loeschen
+	ld	a,2
+	out	(kbdscs),a
+	ld	a,0c1h
+	out	(kbdscs),a
+ ELSE
 	ld	hl,'27'
 	ld	(kbdtyp),hl	;;Startmeldung: K7672
 ;; Takt 9600 Baud
@@ -49,3 +58,4 @@ copl1	equ	$-copar
 cokbd:	db	1bh,'[?11l',1bh,'[?19h',1bh,'[?22h',1bh,'[?18l',0
 cokbd2:	ld	hl,kbdint
 	ld	(intvec+ivkbd),hl
+ ENDIF

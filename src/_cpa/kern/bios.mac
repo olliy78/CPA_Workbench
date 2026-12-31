@@ -121,6 +121,12 @@ BWSHP	equ	9 ;Farbkarte von Heiko Poppe
 oem	equ	0 ;OEM-Geraet
 cpd	equ	1 ;Hardware-Variante CP/D
 k8915	equ	2 ;Hardware-Variante K8915
+prg710	equ	3 ;Hardware-Variante PRG 710 und PRG 710-1
+
+; Tastatur ("tast"), 0 = Treiber BIOSKBD des Rechners
+;====================================================
+K7672	equ	72 ;seriell, K8915 und PRG 710-1 (dort K7672.03)
+K7609	equ	9  ;Tastaturcontroller 8279, PRG 710
 
 	.list
 
@@ -1302,7 +1308,11 @@ dumoh	equ	$-2
 	jp	crto
  ENDIF
 
+ IF tast
+	include BIOSKBX
+ ELSE
 	include BIOSKBD
+ ENDIF
 
  IF crt eq bwshp
 	include BIOSBW2
@@ -1417,6 +1427,14 @@ uc1i	equ	dumi
 
 	include BIOSTIM
 
+; Wer den Bildschirm einblendet, darf nicht selbst darunter liegen
+ IF (crtbfl eq 0) and (dev eq prg710)
+  if ($-biosad) gt (bsanf2-biosad)
+ .printx * Bildschirmtreiber liegt im Bereich des Bildschirms
+	error
+  endif
+ ENDIF
+
  IF	mprot
 	include BIOSMEM		;Speicherschutz BCA1xx
  ENDIF
@@ -1470,7 +1488,11 @@ uc1i	equ	dumi
  ELSE
 	include BIOSCRTC
  ENDIF
+ IF tast
+	include BIOSKBXC
+ ELSE
 	include BIOSKBDC
+ ENDIF
 
 ;########################################################
 ; Durch Initialisierrung modifizierte Kaltstart-Meldungen

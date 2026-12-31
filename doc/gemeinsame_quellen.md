@@ -29,7 +29,7 @@ Regeln:
 2. **Fehler im Kern beheben** – erledigt bis auf die unten genannten Reste.
 3. **PC 1715** – erledigt als `cpa_pc1715`. Maßstab sind die Tests im Emulator, nicht die Bytegleichheit.
 4. **K8915**, V3 und Generation 2 – erledigt als `cpa_k8915`; dieselbe Diskette läuft auf beiden.
-5. **PRG 710-1**, dann **PRG 710**.
+5. **PRG 710-1** und **PRG 710** – erledigt als `cpa_prg710`; das Gerät wird im Systemmenü gewählt.
 6. **GIDE**, Uhrenbaustein und Farbbildschirm als zuschaltbare Zusätze für den A5120 – erledigt (vor Punkt 4 und 5 gezogen).
 
 ## Was aus welchem Stand kommt
@@ -38,7 +38,7 @@ Regeln:
 |---|---|---|
 | Kern, Druckertreiber, RAM-Floppys, `dskt` | `bc_a5120` | `dskt` enthält die Zweige für den PC 1715 schon |
 | Floppy im DMA-Betrieb mit zweiter CPU (`dskp`, `dskc`) | `bc_a5120` | nur K2526 mit K5120/K5122 |
-| Floppy ohne zweite CPU (`/WAIT`) | `pc_1715`, `biopdskp.mac`, `biopdskc.mac` | jetzt `src/_cpa/floppy/bioswtp.mac`, `bioswtc.mac`, für PC 1715 und K8915; die K5122 gibt es mit beiden Polaritäten des Signals MKE, der Kaltstart erkennt sie am Ruhepegel |
+| Floppy ohne zweite CPU (`/WAIT`) | `pc_1715`, `biopdskp.mac`, `biopdskc.mac` | jetzt `src/_cpa/floppy/bioswtp.mac`, `bioswtc.mac`, für PC 1715, K8915 und PRG 710; die K5122 gibt es mit beiden Polaritäten des Signals MKE, der Kaltstart erkennt sie am Ruhepegel |
 | Bildschirm und Tastatur PC 1715 (`crt`, `crtc`, `kbd`, `kbdc`) | `pc_1715` | eigene Dateien in `src/cpa_pc1715`, zu verschieden für Zweige |
 | Statuszeile, Uhr, Bildschirmwechsel, Lampen | `bc_a5120` | die Zweige `cpu eq c1715` waren im Kern schon vorhanden |
 | GIDE (`gide`, `gipb`), Farbe (`bw2`, `bw2c`), RTC 72421 | `gide_a5120` | Schalter `anzgide`, `rtcgun`, `crt=bwshp`; Unterschiede siehe unten |
@@ -52,7 +52,7 @@ Angaben zu K8915 und PRG aus den Entwürfen 16, 20 und 24 des Emulators.
 |---|---|---|---|---|
 | A5120, A5130, K8924 | K2526, 64 K | K5120/K5122 mit zweiter CPU | K7024, F800H | je nach Gerät, automatisch erkannt |
 | PC 1715 | eine CPU | `/WAIT` | eigener, im RAM | seriell |
-| K8915 V3 | 045-8762, 128 K, Umschaltung A8H | K5122 `/WAIT` | K7024, 1000H | K7672 seriell, 52H/53H |
+| K8915 V3 | 045-8762, 128 K, Umschaltung A8H | K5122 `/WAIT` | K7024, 1000H | K7672 seriell, 52H/53H (`bioskbx.mac`) |
 | K8915 Generation 2 | K2521 und K3528, Umschaltung A8H | wie V3 | wie V3 | wie V3 |
 | K8915 Generation 1 | vermutlich wie Generation 2 | wie V3 | wie V3 | K7634 parallel über K7028 |
 | PRG 710-1 | K2521, 64 K, Umschaltung E8H–EBH | K5122 `/WAIT` | K7024, F800H | K7672.03 seriell, 5EH/5FH |
@@ -63,10 +63,8 @@ Folgen für den Entwurf:
 - **K8915:** Im Betrieb ist überall RAM (A8H = 8FH), der Bildspeicher ist nur bei ausgeblendetem unteren RAM sichtbar (06H). `crton`
   und `crtoff` schalten also um. Solange der Schirm eingeblendet ist, fehlen 0000H–3FFFH: kein Stack und keine Nutzerdaten dort.
   V3 und Generation 2 verhalten sich dabei gleich, ein gemeinsames `setup.mac` reicht.
-- **PRG:** Umgeschaltet wird in Seiten zu 4 K. Mit dem Bildschirm verschwindet voraussichtlich die ganze RAM-Seite F000H–FFFFH; BIOS-Code, Stack und
-  Interruptvektoren müssten dann unter F000H liegen. Vor Beginn im Emulator prüfen.
+- **PRG:** siehe Abschnitt PRG 710 und 710-1.
 - **K8915 Generation 1** kennt der Emulator nicht (kein EPROM-Abzug), sie bliebe ungetestet.
-- **Systemdiskette:** Bootsektor und Ladeweg des PRG sind noch zu klären.
 
 ### Durchgesehen und nicht übernommen
 
@@ -120,6 +118,29 @@ Die K7672.03 ist nur übersetzt.
 
 Geprüft ist alles nur im Emulator, nicht an einem K8915.
 
+## PRG 710 und 710-1
+
+- **Gemeinsame Variante:** Für CP/A unterscheiden sich beide nur in der Tastatur (`tast` in `setup.mac`). Mit der falschen Einstellung
+  startet das System, nimmt aber keine Eingabe an.
+- **Diskette:** Format wie am K8915, zwei Systemspuren. Das Lade-ROM holt 512 Byte nach 0400H und prüft die Kennung `SYL`. Der
+  Bootsektor (`tools/cpa_builder.py`) liest dann mit dem Unterprogramm 03FDH des ROMs beide Systemspuren nach 6000H.
+- **Bildschirm:** K7024 auf F800H bis FFFFH, eingeblendet über Port E8H (Seite F = FFH), sonst RAM. F000H bis F7FFH bleibt immer RAM. Der
+  Bildpuffer kostet dadurch keinen Programmspeicher. Alle Treiber, die auf den Schirm zugreifen, müssen unter F800H liegen; das
+  prüft `bios.mac` beim Übersetzen.
+- **Neustart** ohne Tastendruck: Das BIOS kopiert das Lade-ROM wie dieses selbst in den RAM und benutzt dessen Unterprogramme. Ist
+  keine Systemdiskette da, startet das ROM von vorn und wartet auf ENTER (PRG 710: ET).
+- **Kein RESET-Taster:** Die Geräte werden zum Rücksetzen aus- und eingeschaltet, die Tastatur beginnt dann ebenfalls neu. Nur wenn das
+  BIOS selbst in das Lade-ROM zurückkehrt, muss es die K7672.03 vorher aus dem DCP-Betrieb holen, sonst erkennt das ROM ENTER nicht.
+- **Tastatur K7672.03** (710-1): Treiber des K8915. **K7609** (710): Tastaturcontroller 8279, eigener Teil im selben Treiber
+  `bioskbx.mac`. Code 10H = STOP, mit Umschalttaste Monitor, 18H = Bildschirm drucken, 28H = Strg für die nächste Taste, mit
+  Umschalttaste CASE (groß/klein vertauscht). Welche der unbeschrifteten Kappen diese Codes liefert, ist nicht gesichert. Tasten
+  wiederholen sich nicht.
+- **Schnittstellen:** ZIFSS 5CH (Takt 58H), V.24 50H (5AH), Hauptdrucker 5EH (58H) nur am 710. Am 710-1 hängt an 5EH die Tastatur, sie
+  braucht den Takt 58H für 9600 Baud. Die Workbench prüft das.
+- **Nicht dabei:** wie am K8915, dazu EPROMmer, Fernschreiber und Lochband.
+
+Geprüft ist alles nur im Emulator, nicht an einem PRG.
+
 ## Korrekturen gegenüber `bc_a5120`
 
 | Stelle | Fehler | Korrektur |
@@ -130,6 +151,7 @@ Geprüft ist alles nur im Emulator, nicht an einem K8915.
 | `bioscsib.mac` | Treiber für Strombauch wartete endlos (`jr` statt `jr z`) | berichtigt |
 | `biosch54.mac` | Tippfehler `ltspst` | berichtigt |
 | `biosnuc.mac`, Längenprüfung | Reicht das BIOS über 0FFFFH hinaus, galt es als kurz genug (nur ohne Bildschirmpuffer über dem BIOS, also am K8915) | Längen statt Adressen vergleichen |
+| `bioswtc.mac` | Das Lade-ROM des PRG lässt das Marken-Flipflop der K5122 gesetzt; der Kaltstart maß dann die falsche Polarität (Lesefehler) | Flipflop vor der Messung zurücksetzen |
 | `biosdskt.mac`, `/WAIT`-Betrieb | „Bad Sector“: Eine Umdrehung dauert genau acht 25-ms-Takte. Traf der Uhrinterrupt eine Sektorkennung, dann bei jeder Umdrehung wieder (PC 1715 und K8915) | nach 60 Fehlversuchen den Takt gegen die Drehung verschieben |
 | PIO-Druckertreiber | gleiche Marken, nur ein Treiber je BIOS | eigene Marken je Treiber: `cd5…`, `cd6…`, `cd7…`, `cd9…`, `cdh54…` |
 

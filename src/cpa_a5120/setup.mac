@@ -11,6 +11,7 @@
 ;	Hardware
 ;------------------------------------------------------------
 dev	equ	oem
+tast	equ	0	;Tastaturtreiber BIOSKBD dieses Rechners
 cpu	equ	k2526
 cpuclk	equ	25	;Takt der CPU; 25 bei 2,5Mhz; 40 bei 4,0Mhz
 fdc	equ	k5122

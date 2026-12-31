@@ -2,10 +2,10 @@
 Type=Application
 Version=1.0
 Name=CP/A Workbench
-Comment=Betriebssystem CP/A für A5120, PC 1715 und K8915 konfigurieren und bauen
+Comment=Betriebssystem CP/A für A5120, PC 1715, K8915 und PRG 710 konfigurieren und bauen
 Exec="@WURZEL@/bin/cpa-workbench"
 Icon=@WURZEL@/tools/cpa_workbench.png
 Terminal=false
 Categories=Development;
-Keywords=K1520;A5120;PC1715;K8915;robotron;CP/A;CP/M;
+Keywords=K1520;A5120;PC1715;K8915;PRG710;robotron;CP/A;CP/M;
 StartupWMClass=cpa-workbench

@@ -61,7 +61,7 @@ class CPABuilder:
     # Diskettentypen: Name in cpaFormates.cfg, Dateisystem des k1520DiskTool, Beschreibung.
     DISK_780K = ('cpa780', 'cpa_ds80_5x1024_boot', '780K (A5120)')
     DISK_800K = ('cpa800', 'cpa1715_ds80_5x1024_boot', '800K (PC 1715)')
-    DISK_K8915 = ('cpa800', 'scpx8915_ds80_5x1024_boot', '780K (K8915)')
+    DISK_K8915 = ('cpa800', 'scpx8915_ds80_5x1024_boot', '780K (K8915, PRG 710)')
 
     # Umgebungsvariable: Wurzel einer k1520emu-Installation oder ihres Quellbaums.
     # Benutzt wird sie nur zum Beschreiben echter Disketten (sonst uebernimmt das gw);
@@ -85,6 +85,8 @@ class CPABuilder:
     K8915_VARIANTEN = ('cpa_k8915',)
     K8915_LADEADRESSE = 0x6000
     K8915_SYSTEMSPUREN = 2 * 10 * 1024
+    # PRG 710 und 710-1: gleiches Diskettenformat, eigener Bootsektor.  Siehe _bootabbild_prg710.
+    PRG710_VARIANTEN = ('cpa_prg710',)
     # Varianten, deren Kconfig.system hauptsaechlich eine ANDERE Datei patcht (GIDE-CP/A:
     # die Einstellungen stehen in setup.mac, assembliert wird bios.mac, das setup.mac einbindet).
     MAIN_SOURCE_OVERRIDE = {'gide_a5120': 'bios'}
@@ -118,6 +120,9 @@ class CPABuilder:
         'cpa_k8915': {'cpabas': os.path.join('src', 'cpa_k8915', 'lader', 'cpabas.mac'),
                       'ccp': os.path.join(REKO_DIR, 'ccp89.mac'),
                       'bdos': os.path.join(REKO_DIR, 'bdos88.mac')},
+        'cpa_prg710': {'cpabas': os.path.join('src', 'cpa_prg710', 'lader', 'cpabas.mac'),
+                       'ccp': os.path.join(REKO_DIR, 'ccp89.mac'),
+                       'bdos': os.path.join(REKO_DIR, 'bdos88.mac')},
         'gide_a5120': {'cpabas': os.path.join('src', 'gide_a5120', 'cpabas.mac'),
                        'ccp': os.path.join(REKO_DIR, 'ccp89.mac'),
                        'bdos': os.path.join(REKO_DIR, 'bdos88.mac')},
@@ -378,13 +383,14 @@ class CPABuilder:
         """Diskettentyp aus der Konfiguration ermitteln (einer der DISK_...-Werte).
 
         Der Typ muss zum Bootkopf der Variante passen: der PC 1715 bootet nur von 800K
-        (Bootkopf im Verzeichnis), A5120 und K8915 nur mit ihrem Lader in den Systemspuren.
+        (Bootkopf im Verzeichnis), A5120, K8915 und PRG 710 nur mit ihrem Lader in den Systemspuren.
         """
         typ = next((t for name, t in (('800K', self.DISK_800K), ('K8915', self.DISK_K8915))
                     if config.get(f'CONFIG_BUILD_DISKTYPE_{name}') == 'y'), self.DISK_780K)
         variant = self.get_variant(config)
         soll = (self.DISK_800K if variant in self.BOOTSEC_PER_VARIANT
-                else self.DISK_K8915 if variant in self.K8915_VARIANTEN else self.DISK_780K)
+                else self.DISK_K8915 if variant in self.K8915_VARIANTEN + self.PRG710_VARIANTEN
+                else self.DISK_780K)
         if typ != soll:
             raise RuntimeError(
                 f"Diskettentyp {typ[2]} passt nicht zur Variante '{variant}': die Diskette waere "
@@ -903,6 +909,44 @@ class CPABuilder:
         self.log(f"[INFO] Systemspuren: {sektoren} von 20 Sektoren belegt")
         return ziel
 
+    def _bootabbild_prg710(self, os_datei):
+        """Systemspuren des PRG 710 und 710-1 nach build/bootsec.bin schreiben: Bootsektor, @os.com.
+
+        Das Lade-ROM laedt 512 Byte nach 0400H, prueft "SY" ab 0402H und springt nach 0400H.  Danach
+        liest der Bootsektor mit dem Unterprogramm 03FDH des ROMs beide Systemspuren nach 6000H und
+        bringt @os.com nach 0100H.  Bytes 20H und 21H = 0: CP/A erkennt daran die Systemspuren.
+        """
+        with open(self._abs(os_datei), 'rb') as f:
+            system = f.read()
+        lader = bytes.fromhex(
+            '18 03 53 59 4c'           # 0400 JR 0405H; "SYL"
+            'fd 21 70 04'              # 0405 LD IY,0470H        Auftrag fuer das ROM
+            '3a fc 03 0f 0f 0f'        # 0409 LD A,(03FCH); RRCA x3   Startlaufwerk in Bit 5-6
+            'fd 77 0b 06 04'           # 040F LD (IY+11),A; LD B,4
+            'c5 cd fd 03 c1'           # 0414 PUSH BC; CALL 03FDH; POP BC   eine Seite lesen
+            'fd 7e 0a fe 80'           # 0419 LD A,(IY+10); CP 80H    gelesen?
+            '18 02 00 00'              # 041E JR 0422H; 2 Byte frei
+            '28 05 cd f4 03 18 fe'     # 0422 JR Z,0429H; CALL 03F4H ("DISKERROR"); JR $
+            'fd 7e 03 c6 14 fd 77 03'  # 0429 Ladeadresse + 1400H
+            'fd 7e 0b ee 80 fd 77 0b'  # 0431 andere Seite
+            'fa 3f 04 fd 34 0c'        # 0439 JP M,043FH; INC (IY+12)  nach Seite 1 naechste Spur
+            '10 d3'                    # 043F DJNZ 0414H
+            'f3 c3 45 60'              # 0441 DI; JP 6045H       weiter in der Kopie dieses Sektors
+            '3a fc 03 32 04 00'        # 0445 LD A,(03FCH); LD (0004H),A   aktuelles Laufwerk
+            '21 80 60 11 00 01 01'     # 044B LD HL,6080H; LD DE,0100H; LD BC,
+        ) + len(system).to_bytes(2, 'little') + bytes.fromhex('ed b0 c3 00 01')   # LDIR; JP 0100H
+        # +2 Ladeadresse, +4 Laenge, +10 Status, +11 Laufwerk/Seite/Sektor-1, +12 Spur
+        auftrag = bytes.fromhex('00 00 00 60 00 14')
+        abbild = (lader.ljust(0x70, b'\0') + auftrag).ljust(0x80, b'\0') + system
+        if len(abbild) > self.K8915_SYSTEMSPUREN:
+            raise RuntimeError(f"@os.com ist mit {len(system)} Bytes zu gross fuer die Systemspuren des PRG 710 "
+                               f"(hoechstens {self.K8915_SYSTEMSPUREN - 0x80}). Bitte Funktionen des Systems abwaehlen.")
+        ziel = os.path.join(self.BUILD_DIR, 'bootsec.bin')
+        with open(self._abs(ziel), 'wb') as f:
+            f.write(abbild.ljust(self.K8915_SYSTEMSPUREN, b'\0'))
+        self.log(f"[INFO] Systemspuren: {-(-len(abbild) // 1024)} von 20 Sektoren belegt")
+        return ziel
+
     def build_diskimage(self, config):
         """Bootfaehiges Diskettenimage build/cpadisk.img erstellen.
 
@@ -934,9 +978,18 @@ class CPABuilder:
             bootsector = self._bootkopf_mit_laenge(bootsector, paths['os_target'])
         elif variant in self.K8915_VARIANTEN:
             bootsector = self._bootabbild_k8915(paths['os_target'])
+        elif variant in self.PRG710_VARIANTEN:
+            bootsector = self._bootabbild_prg710(paths['os_target'])
 
         self.log(f"[STEP 1] Lege Diskette an: {typ_text}, Bootsektor {bootsector}")
-        self._run_disktool('create', image, '--fs', fs, '--boot', bootsector)
+        if variant in self.PRG710_VARIANTEN:
+            # Das k1520DiskTool nimmt fuer dieses Format nur Bootabbilder des K8915 an.  Im .img liegen die
+            # Systemspuren unveraendert am Anfang.
+            self._run_disktool('create', image, '--fs', fs)
+            with open(self._abs(bootsector), 'rb') as quelle, open(self._abs(image), 'r+b') as ziel:
+                ziel.write(quelle.read())
+        else:
+            self._run_disktool('create', image, '--fs', fs, '--boot', bootsector)
 
         self.log("[STEP 2] Kopiere @os.com und die Dateien aus additions/")
         self._run_disktool('put', image, *self._disk_files(variant, config), '--fs', fs, '--no-backup')

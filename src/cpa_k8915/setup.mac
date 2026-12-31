@@ -13,6 +13,7 @@
 ;	Hardware
 ;------------------------------------------------------------
 dev	equ	k8915
+tast	equ	k7672	;Tastatur
 cpu	equ	k2521
 cpuclk	equ	25	;Takt der CPU; 25 bei 2,5Mhz; 40 bei 4,0Mhz
 fdc	equ	k5122

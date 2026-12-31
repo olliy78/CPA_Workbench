@@ -1,0 +1,89 @@
+; CPABAS (Vorlader) fuer PRG 710 und 710-1, nach tools/rekonstruktion/src/cpbas17.mac
+; Liegt am Anfang von @OS.COM, danach folgen CCP, BDOS und BIOS. Laeuft ab
+; 0100H, vom Bootsektor der Systemdiskette (tools/cpa_builder.py) oder als Programm
+; gestartet, bringt das System an seinen Platz und startet das BIOS.
+; Der Linker rechnet mit einer anderen Adresse: Marken nur relativ oder als
+; "Marke-START+0100h" benutzen.
+TITLE	Basis-Modul (2nd Loader) PRG 710
+	.z80
+;
+EXTRN	CCP
+EXTRN	BIOS
+EXTRN	BIOSCE
+;
+default	equ	0004h			;aktuelles Laufwerk
+;
+START:	ld	hl,CCPKOP-START+0100h	;CCP in der Datei
+	ld	a,(default)
+	di
+	ld	sp,CCP
+	ld	bc,0f0e8h
+	out	(c),b			;Seite F: RAM statt Bildschirm
+	push	hl
+	and	3
+	push	af
+; Steht dieses System schon im Speicher, ist es ein wiederholter Kaltstart
+; (Bit 7 in A): keine Startmeldung, kein Autostart
+	ld	bc,1603h		;CCP und BDOS bis zum BDOS-Eingang
+	add	hl,bc
+	ex	de,hl
+	ld	hl,CCP
+	add	hl,bc
+	ld	bc,30h
+VERGL:	ld	a,(de)
+	inc	de
+	cpi
+	jr	nz,JUNG
+	ld	a,b
+	or	c
+	jr	nz,VERGL
+	pop	af
+	set	7,a
+	push	af
+JUNG:
+; alle Interruptquellen stillegen
+	ld	hl,PORTS-START+0100h
+	ld	b,PORTSL
+	ld	d,3			;CTC, PIO: Kanal ruecksetzen bzw. sperren
+	call	STILL-START+0100h
+	ld	b,SIOSL
+	ld	d,18h			;SIO: Kanal ruecksetzen
+	call	STILL-START+0100h
+	ld	a,0ffh
+	out	(18h),a			;Laufwerke aus
+; Ueber dem BIOS liegt kein Bildschirmpuffer: Sein Kaltstartteil reicht ueber
+; 0FFFFH hinaus und kommt nach 0000H, auch ueber dieses Programm. Darum steht
+; der Kopierbefehl woanders. KALTST (biosnuc.mac) holt den Teil dort ab.
+	ld	hl,UMLAD-START+0100h
+	ld	de,8000h
+	ld	bc,UMLADL
+	ldir
+	pop	af
+	ld	de,CCP
+	ld	hl,BIOSCE
+	or	a
+	sbc	hl,de
+	ld	b,h
+	ld	c,l
+	pop	hl
+	jp	8000h
+UMLAD:	ldir
+	jp	BIOS
+UMLADL	equ	$-UMLAD
+
+STILL:	ld	c,(hl)
+	inc	hl
+	out	(c),d
+	djnz	STILL
+	ret
+
+PORTS:	db	80h,81h,82h,83h		;CTC der ZRE
+	db	58h,59h,5ah,5bh		;CTC der K8025
+	db	11h,13h,15h,17h		;PIO der K5122
+PORTSL	equ	$-PORTS
+SIOS:	db	51h,53h,5dh,5fh
+SIOSL	equ	$-SIOS
+
+	ds	80h-($-START),0
+CCPKOP	equ	$			;Hier Kopie des CCP
+	END

@@ -80,11 +80,11 @@ Heiko Poppe), RTC 72421 der GUN-Karte, Farb-BWS (Heiko Poppe) oder K7024. Im Sys
 (Quelle `src/gide_a5120/urlader/`). Das System schreibt `SYSWRCPA.COM` in die Systemspuren des ersten GIDE-Laufwerks; die Werkzeuge liegen
 in `additions/gide_a5120/`. Der Bau ist bitgleich zu den Originaldateien (`@os.com`, `k2526ul4.bin`).
 
-## Varianten `cpa_a5120`, `cpa_pc1715` und `cpa_k8915` (gemeinsame Quellen)
+## Varianten `cpa_a5120`, `cpa_pc1715`, `cpa_k8915` und `cpa_prg710` (gemeinsame Quellen)
 
-Beginn eines gemeinsamen Quellbaums für A5120, PC 1715, K8915 und PRG 710/710-1. Fertig sind
+Gemeinsamer Quellbaum für A5120, PC 1715, K8915 und PRG 710/710-1. Fertig sind
 der A5120 (`bc_a5120` mit Fehlerkorrekturen; GIDE-Platte, Uhrenbaustein und Farbkarte aus `gide_a5120` sowie die Tastatur K7672.03
-aus dem Stand von 1992 sind zuschaltbar), der PC 1715 (derselbe Kern vom 25.09.1989 mit den Treibern aus `pc_1715`) und der K8915 der Generationen 2 und 3 (nur im Emulator geprüft). Aufbau, Korrekturen, Reihenfolge und bekannte Fehler: [doc/gemeinsame_quellen.md](doc/gemeinsame_quellen.md).
+aus dem Stand von 1992 sind zuschaltbar), der PC 1715 (derselbe Kern vom 25.09.1989 mit den Treibern aus `pc_1715`), der K8915 der Generationen 2 und 3 sowie PRG 710 und 710-1 (das Gerät ist im Systemmenü wählbar). K8915 und PRG sind nur im Emulator geprüft. Aufbau, Korrekturen, Reihenfolge und bekannte Fehler: [doc/gemeinsame_quellen.md](doc/gemeinsame_quellen.md).
 
 ## Installationsanleitung
 
@@ -230,7 +230,7 @@ Im dritten Tab wird das Build-Ziel festgelegt:
 Zusätzlich kann gewählt werden:
 
 - **Clean vor Build:** Löscht alte Build-Artefakte vor dem Bauen
-- **Diskettentyp:** 780 kByte (A5120 mit Bootspuren), 800 kByte (PC1715) oder 780 kByte (K8915). Er muss zur Variante passen, sonst wäre die Diskette nicht bootfähig. Die Workbench warnt gleich bei der Auswahl, der Build bricht ab.
+- **Diskettentyp:** 780 kByte (A5120 mit Bootspuren), 800 kByte (PC1715) oder 780 kByte (K8915 und PRG 710). Er muss zur Variante passen, sonst wäre die Diskette nicht bootfähig. Die Workbench warnt gleich bei der Auswahl, der Build bricht ab.
 
 ### Auf Laufwerk schreiben
 
@@ -332,7 +332,7 @@ Beide Dateien können angepasst werden, wenn z.B. Disketten von anderen Systemen
 - Datenspuren: 5 Sektoren à 1024 Bytes
 - Separate Bootspuren am Anfang der Diskette
 
-#### 780 kByte – K8915 (`scpx8915_ds80_5x1024_boot`)
+#### 780 kByte – K8915 und PRG 710 (`scpx8915_ds80_5x1024_boot`)
 
 - 80 Zylinder, 2 Köpfe (Double Side)
 - 5 Sektoren à 1024 Bytes pro Track, auch auf den Bootspuren
@@ -340,7 +340,7 @@ Beide Dateien können angepasst werden, wenn z.B. Disketten von anderen Systemen
 
 ### bootsec.bin
 
-Für die Erstellung bootfähiger Images wird die Datei `bootsec.bin` aus dem jeweiligen `prebuilt/<systemvariante>/`-Ordner verwendet. Die Build-Engine schreibt sie automatisch an die korrekte Stelle im Diskettenimage. Beim PC 1715 trägt sie vorher die Länge von `@os.com` in den Bootkopf ein (`build/bootsec.bin`), denn der Urlader lädt genau so viele Sätze, wie dort stehen. Für den K8915 entsteht die Datei ganz beim Bauen, denn dort liegt das System selbst in den Bootspuren.
+Für die Erstellung bootfähiger Images wird die Datei `bootsec.bin` aus dem jeweiligen `prebuilt/<systemvariante>/`-Ordner verwendet. Die Build-Engine schreibt sie automatisch an die korrekte Stelle im Diskettenimage. Beim PC 1715 trägt sie vorher die Länge von `@os.com` in den Bootkopf ein (`build/bootsec.bin`), denn der Urlader lädt genau so viele Sätze, wie dort stehen. Für K8915 und PRG 710 entsteht die Datei ganz beim Bauen, denn dort liegt das System selbst in den Bootspuren.
 
 ## Zusatztool: extract_files (Kommandozeile)
 
@@ -419,7 +419,7 @@ Die extrahierten Dateien werden im Ordner `Disketten/<ImageName>/` abgelegt. Um 
 ./run_tests.sh              # rund eine halbe Minute
 ```
 
-Die Tests bauen jede Variante, starten die Disketten von A5120, PC 1715 und K8915 im Emulator [k1520emu](https://github.com/olliy78/k1520emu) (Nachbarordner `../a5120emu` oder `K1520_HOME`) und geben dort CP/A-Befehle ein. Wer an den CP/A-Quellen arbeitet, startet nur diesen Teil mit `./run_tests.sh boot`; `./run_tests.sh kombi` baut und startet die Systemoptionen aller Varianten in allen Paarungen (dauert, mit `-k pc_1715` nur für eine). Mehr dazu in [tests/README.md](tests/README.md).
+Die Tests bauen jede Variante, starten die Disketten von A5120, PC 1715, K8915 und PRG 710 im Emulator [k1520emu](https://github.com/olliy78/k1520emu) (Nachbarordner `../a5120emu` oder `K1520_HOME`) und geben dort CP/A-Befehle ein. Wer an den CP/A-Quellen arbeitet, startet nur diesen Teil mit `./run_tests.sh boot`; `./run_tests.sh kombi` baut und startet die Systemoptionen aller Varianten in allen Paarungen (dauert, mit `-k pc_1715` nur für eine). Mehr dazu in [tests/README.md](tests/README.md).
 
 ### Installer bauen
 
