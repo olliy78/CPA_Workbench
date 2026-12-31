@@ -10,10 +10,13 @@ import pytest
 from conftest import PROJEKT, bau_config, kopiere_projekt
 from cpa_builder import CPABuilder
 from kombinationen import VARIANTEN, alle_paare
+from test_bau_und_boot import MASCHINEN
 
 LAUFWERKE = {'10540': 'K5600.10', '10580': 'K5600.20', '11580': 'K5601', '00877': 'MF3200',
              '10877': 'MF6400', '0': 'none'}
 KARTEN = {'CONFIG_SYSTEM_RAMDISK_RAF': {'raf': 'raf128'}, 'CONFIG_SYSTEM_RAMDISK_EM256': {'em': 'em256'}}
+#: Die EM256 gibt es im Emulator nur am A5120.
+KARTEN_1715 = {'CONFIG_SYSTEM_RAMDISK_RAF': {'raf': 'raf128'}}
 
 
 @pytest.fixture(scope='session')
@@ -78,9 +81,16 @@ def test_kombination(bauplatz, variante, nr):
     python, haupt = emulator
     wurzel = os.path.dirname(os.path.dirname(os.path.dirname(haupt)))
     ausbau = {'drive_types': laufwerke(config)}
-    for option, karte in KARTEN.items():
+    karten = KARTEN_1715 if variante == 'pc_1715' else KARTEN
+    for option, karte in karten.items():
         if config.get(option) == 'y':
             ausbau.update(karte)
+    maschine, format_ = MASCHINEN[variante]
+    zeilen_schirm = 24
+    if config.get('CONFIG_SYSTEM_BAB_1') == 'y':
+        maschine, zeilen_schirm = 'pc1715-k7221', 16
+    if config.get('CONFIG_SYSTEM_STATUSZEILE_TEXT') == 'y':
+        zeilen_schirm += 1
     gide = next((n for n in range(1, 9) if config.get(f'CONFIG_SYSTEM_ANZGIDE_{n}') == 'y'), 0)
     if variante == 'gide_a5120':
         ausbau['gide'] = {'basis': int(config['CONFIG_SYSTEM_GIDEADR'].rstrip('h'), 16), 'rtc': True,
@@ -91,16 +101,17 @@ def test_kombination(bauplatz, variante, nr):
     # Ohne Karte wird der Warmstart zum Kaltstart, und der kann hängen. Karten, die der
     # Emulator nicht kennt, lassen sich in dieser Einstellung nur bis dahin prüfen.
     ohne_warmstart = (config.get('CONFIG_SYSTEM_WARMSTART_RAM') == 'y'
-                      and not any(config.get(k) == 'y' for k in KARTEN))
+                      and not any(config.get(k) == 'y' for k in karten))
     lauf = subprocess.run(
         [python, PROJEKT / 'tests' / 'emulator_lauf.py',
-         wurzel, 'a5120', 'cpa780',
+         wurzel, maschine, format_,
          projekt / 'build' / 'cpadisk.hfe', 'save 1 neu.com', 'dir neu.*',
          # PIP endet mit einem Warmstart: der CCP wird überschrieben und neu geholt.
          *([] if ohne_warmstart else ['pip alt.com=neu.com', 'dir alt.*']),
          *([f'dir {c}:'] if gide else []), 'era neu.com', 'dir neu.*'],
         capture_output=True, text=True, cwd=projekt, timeout=110,
-        env=dict(os.environ, CPA_EMU_AUSBAU=json.dumps(ausbau)))
+        env=dict(os.environ, CPA_EMU_AUSBAU=json.dumps(ausbau),
+                 CPA_EMU_ZEILEN=str(zeilen_schirm)))
     assert lauf.returncode == 0, lauf.stderr[-3000:]
     # Nur die Ausgaben von DIR; nach einem Kaltstart steht dort kein früherer Prompt.
     schirme = [s.upper().rsplit('>', 2)[-2] for s in json.loads(lauf.stdout)[2:]]

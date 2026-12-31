@@ -85,30 +85,61 @@ def test_bootkopf_laedt_das_ganze_system(gebaut, variante):
     pruefe_bootkopf(projekt / 'ergebnis')
 
 
-@pytest.mark.boot
-def test_pc1715_startet_mit_mehr_als_104_saetzen(projekt):
-    """Mit Monitor ist @os.com länger, als die Vorlage des Bootkopfs vorsieht."""
+def starte_1715(projekt, werte, *befehle, maschine='pc1715', ausbau=None, **umgebung):
+    """Schalter der biop.mac ändern, bauen, starten; liefert die Bildschirme."""
     from conftest import PROJEKT
     emulator = CPABuilder(str(PROJEKT), log_callback=lambda _: None).find_disktool_app()
     if emulator is None:
         pytest.skip('k1520emu nicht gefunden (../a5120emu oder $K1520_HOME)')
     python, haupt = emulator
     quelle = projekt / 'src' / 'pc_1715' / 'biop.mac'
-    text, anzahl = re.subn(rb'(?im)^(monitor[ \t]+equ[ \t]+)0', rb'\g<1>1', quelle.read_bytes())
-    assert anzahl == 1
+    text = quelle.read_bytes()
+    for name, wert in werte.items():
+        text, anzahl = re.subn(rb'(?im)^(%s[ \t]+equ[ \t]+)\w+' % name.encode(), rb'\g<1>%d' % wert, text)
+        assert anzahl == 1, name
     quelle.write_bytes(text)
-    vorlage = (projekt / 'prebuilt' / 'pc_1715' / 'bootsec.bin').read_bytes()
     CPABuilder(str(projekt), log_callback=lambda _: None).build('diskimagehfe', bau_config('pc_1715'))
+    lauf = subprocess.run(
+        [python, PROJEKT / 'tests' / 'emulator_lauf.py', os.path.dirname(os.path.dirname(os.path.dirname(haupt))),
+         maschine, 'cpa800', projekt / 'build' / 'cpadisk.hfe', *befehle],
+        capture_output=True, text=True, cwd=projekt, timeout=110,
+        env=dict(os.environ, CPA_EMU_AUSBAU=json.dumps(ausbau or {}), **umgebung))
+    assert lauf.returncode == 0, lauf.stderr[-3000:]
+    return json.loads(lauf.stdout)
+
+
+@pytest.mark.boot
+def test_pc1715_startet_mit_mehr_als_104_saetzen(projekt):
+    """Mit Monitor ist @os.com länger, als die Vorlage des Bootkopfs vorsieht."""
+    vorlage = (projekt / 'prebuilt' / 'pc_1715' / 'bootsec.bin').read_bytes()
+    schirme = starte_1715(projekt, {'monitor': 1}, 'dir @os.com')
     build = projekt / 'build'
     assert (build / '@os.com').stat().st_size > 104 * 128
     assert (projekt / 'prebuilt' / 'pc_1715' / 'bootsec.bin').read_bytes() == vorlage
     pruefe_bootkopf(build)
-    lauf = subprocess.run(
-        [python, PROJEKT / 'tests' / 'emulator_lauf.py', os.path.dirname(os.path.dirname(os.path.dirname(haupt))),
-         *MASCHINEN['pc_1715'], build / 'cpadisk.hfe', 'dir @os.com'],
-        capture_output=True, text=True, cwd=projekt, timeout=110)
-    assert lauf.returncode == 0, lauf.stderr[-3000:]
-    assert '@OS' in json.loads(lauf.stdout)[1].upper().rsplit('>', 2)[-2].replace('DIR @OS.COM', '')
+    assert '@OS' in schirme[1].upper().rsplit('>', 2)[-2].replace('DIR @OS.COM', '')
+
+
+@pytest.mark.boot
+@pytest.mark.parametrize('paritaet', [0, 1, 2])
+def test_pc1715_ram_floppy_raf(projekt, paritaet):
+    schirme = starte_1715(projekt, {'raf': 1, 'rafpar': paritaet}, 'pip m:=pip.com', 'dir m:', 'm:pip b.com=pip.com',
+                          'dir m:', ausbau={'raf': 'raf128'})
+    assert re.search(r'M: PIP +COM', schirme[2].upper().rsplit('>', 2)[-2])
+    # PIP von M: geladen und gelaufen: Lesen und Schreiben stimmen überein.
+    assert 'PIP?' not in schirme[3].upper().rsplit('>', 2)[-2]
+
+
+@pytest.mark.boot
+@pytest.mark.parametrize('bab, babdyn, uhr, maschine', [
+    (2, 0, 'ESC', 'pc1715-k7221'), (1, 0, 'ESC', 'pc1715'), (2, 10, 'WARTEN', 'pc1715-k7221')])
+def test_pc1715_wechselt_das_bildschirmformat(projekt, bab, babdyn, uhr, maschine):
+    """Die Diskette ist für den anderen Bildschirm eingestellt; nach dem Wechsel stehen die Zeilen richtig."""
+    zeilen = 16 if maschine == 'pc1715-k7221' else 24
+    schirm = starte_1715(projekt, {'bab': bab, 'babdyn': babdyn}, 'dir @os.com', maschine=maschine,
+                         CPA_EMU_UHR=uhr, CPA_EMU_ZEILEN=str(zeilen))[-1].splitlines()
+    assert [z for z in schirm if z.strip()][-1].rstrip() == 'A>'
+    assert any(z.startswith('A: @OS') for z in schirm)
 
 
 #: Variante → Maschine und Diskettenformat des Emulators

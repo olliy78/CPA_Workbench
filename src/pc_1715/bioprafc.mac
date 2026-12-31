@@ -13,6 +13,8 @@
 	ld	(hl),'?'
 	inc	hl
 	ld	(hl),'?'
+	ld	hl,0
+	ld	(dphatb+2*('M'-'A')),hl
 	jr	rafiex
 
 rafdak:	

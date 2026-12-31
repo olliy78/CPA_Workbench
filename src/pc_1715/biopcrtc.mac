@@ -339,6 +339,7 @@ statzl	equ	$-statzm
 ;; BIOS-Meldungen
 statzb	equ	$-statzm
 stzb:	db	'**CP/A**  AdW/IIR'
+	ds	stzb+17-$,' '	;;auffuellen: BIOS-Meldungen sind 17 Zeichen lang
 stzbl	equ	$-stzb
 	db	stztrn
 

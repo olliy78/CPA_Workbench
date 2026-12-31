@@ -1,141 +1,124 @@
-# Kconfig für die Konfiguration des CP/A Betriebssystemkernels für PC 1715
+# Kconfig für die Konfiguration des CP/A vom 24.05.1988 für PC 1715
+# Hier fehlt, was mit diesen Quellen nicht geht:
+#   oss, kes      Treiberdateien fehlen
+#   umlaut        Unterprogramm umlumc fehlt
+#   format=0      die Systemdiskette ist dann nicht lesbar
+#   dbufsz=7      „Bdos Err On A: Select“
+#   fam=0         Bildschirmausgabe wird um die Attributspalten verschoben
+#   iobtty=00005, 00006   die PIO-Treiber übersetzen nicht
 
-mainmenu "CP/A System Konfiguration - Konfiguration des System Kernels @OS.COM [? für Hilfe]"
-config HINT_INFO
-    bool "=== Hinweise zur Konfiguration [? für Hilfe] ==="
-    help
-        CP/A Einstellungen können vor Allem in der biop.mac aber auch in
-        anderen Dateien vorgenommen werden. Hier können nur die wichtigsten
-        Dinge eingestellt werden. Nach dem Speichern und Beenden werden die
-        Änderungen in die biop.mac übernommen. Nachdem die gewünschte
-        Änderungen vorgenommen wurden, das Menü mit [Q] oder [Esc] beenden
-        und unbedingt Speichern.
-    default n
+mainmenu "CP/A System Konfiguration - Konfiguration des System Kernels @OS.COM"
 
-
-
-# Menü für RAM Disk Optionen
-
-menu "RAM Disk (RAM-Floppy) Optionen"
-config HINT_BUILD
-    bool "=== Hinweise zum Build-Ziel [? für Hilfe] ==="
-    help
-        Hier können Sie konfigurieren, ob beim Systemstart eine RAM-Floppy (RAM Disk 'M:') eingerichtet werden soll.
-        Es stehen verschiedene Hardware-Erweiterungen zur Verfügung, die als RAM-Floppy genutzt werden können.
-        Die Auswahl wirkt sich auf die Generierung der biop.mac aus.
-
-        Technische Hinweise (aus biop.mac):
-        - OSS 48k: Falls eine 48k Speichererweiterung (OSS 062-8471) vorhanden ist, wird beim Kaltstart 
-          eine RAM-Floppy "M:" für diesen Bereich angelegt. Bei "oss=0" erfolgt kein Test auf eine evtl. 
-          vorhandene OSS-Karte.
-        - EM256: Wenn eine 16-Bit-Erweiterungskarte mit 256k-Speicher EM256 installiert ist, kann dieser 
-          Speicher als RAM-Floppy 'M:' genutzt werden. Bei "em256" ungleich Null wird das Vorhandensein 
-          einer Erweiterungskarte getestet. Bei vorhandener EM256 wird beim Kaltstart die RAM-Floppy 
-          eingerichtet.
-        - MKD256: Die RAM-Floppy mkd256 kann als Laufwerk 'M:' angesprochen werden. Bei "mkd256" ungleich 
-          Null wird das Vorhandensein einer entsprechenden Karte getestet. Ist diese vorhanden, wird 
-          sie beim Kaltstart initialisiert.
-        - RAF: Wenn mindestens eine RAF-Karte des ZWG der AdW vorhanden ist (beliebig bestückt, max. 
-          2M Byte pro Karte, max. 4 Karten), so kann bzw. können diese als RAM-Floppy 'M:' benutzt 
-          werden (über "SWAP A: M:" bei Bedarf auch als LW A:). Bei "raf" ungleich Null wird das 
-          Vorhandensein von RAF-Karten getestet. Bei vorhandener(n) Karte(n) wird beim erstmaligen 
-          Kaltstart nach dem Einschalten des Stromes die RAM-Floppy eingerichtet, bei RESET bleibt 
-          ihr Inhalt erhalten.
-        - NANOS-RAF: Wenn mindestens eine NANOS-256k-DRAM-Karte vorhanden ist (beliebig bestückt, max. 
-          256k Byte pro Karte, max. 4 Karten), so kann bzw. können diese als RAM-Floppy 'M:' benutzt 
-          werden (über "SWAP A: M:" bei Bedarf auch als LW A:). Bei "rna" ungleich Null wird das 
-          Vorhandensein von NANOS-RAF-Karten getestet. Bei vorhandener(n) Karte(n) wird beim erstmaligen 
-          Kaltstart nach dem Einschalten des Stromes die RAM-Floppy eingerichtet, bei RESET bleibt 
-          ihr Inhalt erhalten.
-
-        Allgemeiner Hinweis: Die RAM-Floppy ist ein schneller, flüchtiger Massenspeicher und wird beim Kaltstart initialisiert. Daten gehen beim Ausschalten verloren!
-    default n
+menu "RAM-Floppy (Laufwerk M:)"
 
 choice
-    prompt "RAM Disk Typ (RAM-Floppy)"
+    prompt "Karte"
     default SYSTEM_RAMDISK_NONE
     help
-        Wählen Sie die gewünschte RAM-Floppy-Option:
-        - Keine: Es wird keine RAM-Floppy eingerichtet.
-        - OSS 48k: RAM-Floppy mit OSS 062-8471 Speichererweiterung (48k)
-        - EM256: RAM-Floppy mit 16-Bit-Erweiterungskarte EM256 (256k)
-        - RAF: RAM-Floppy mit RAF-Karte (max. 4 Karten, je 2MB)
+        Fehlt die gewählte Karte, startet das System ohne Laufwerk M:.
     config SYSTEM_RAMDISK_NONE
-        bool "Keine RAM-Floppy (oss=0, em256=0, raf=0)"
+        bool "Keine"
         help
-            source=biop.mac oss=0 em256=0 raf=0
-            Es wird keine RAM-Floppy eingerichtet.
-    config SYSTEM_RAMDISK_OSS
-        bool "OSS 48k Speichererweiterung (oss=1)"
-        help
-            source=biop.mac oss=1 em256=0 raf=0
-            Nutzt eine OSS 062-8471 Speichererweiterung (48k) als RAM-Floppy 'M:'.
+            source=biop.mac em256=0 raf=0
     config SYSTEM_RAMDISK_EM256
-        bool "EM256 16-Bit-Erweiterung (em256=1)"
+        bool "EM256, 256 KByte"
         help
-            source=biop.mac oss=0 em256=1 raf=0
-            Nutzt eine 16-Bit-Erweiterungskarte EM256 (256k) als RAM-Floppy 'M:'.
+            source=biop.mac em256=1 raf=0
+            Der Speicher der 16-Bit-Erweiterung.
     config SYSTEM_RAMDISK_RAF
-        bool "RAF-Karte (raf=1)"
+        bool "RAF (ZWG der AdW), bis 4 Karten zu 2 MByte"
         help
-            source=biop.mac oss=0 em256=0 raf=1
-            Nutzt mindestens eine RAF-Karte (max. 4, je 2MB) als RAM-Floppy 'M:'.
+            source=biop.mac em256=0 raf=1
+            Inhalt übersteht einen Reset.
+endchoice
+
+choice
+    prompt "RAF: Parität"
+    default SYSTEM_RAFPAR_0
+    help
+        Nur für die RAF-Karte.
+    config SYSTEM_RAFPAR_0
+        bool "Ohne"
+        help
+            source=biop.mac rafpar=0
+            Schnellster Zugriff.
+    config SYSTEM_RAFPAR_1
+        bool "Mit"
+        help
+            source=biop.mac rafpar=1
+            Erkennt Speicherfehler, Zugriffe dauern doppelt so lange.
+    config SYSTEM_RAFPAR_2
+        bool "Mit, schnelles Einrichten"
+        help
+            source=biop.mac rafpar=2
+            Wie „Mit“, das erste Einrichten löscht aber den Inhalt.
 endchoice
 
 endmenu
 
-
 menu "Diskettenlaufwerke"
 choice
-    prompt "Laufwerk A Typ"
+    prompt "Laufwerk A"
     default SYSTEM_DRIVE_A_11580
     config SYSTEM_DRIVE_A_10540
-        bool "DD, SS, 5', 40 Tracks (K5600.10)"
+        bool "5¼ Zoll, 40 Spuren, einseitig (K5600.10)"
+        gesperrt "die Systemdiskette hat dieses Format"
         help
             source=biop.mac diskA=10540
     config SYSTEM_DRIVE_A_10580
-        bool "DD, SS, 5', 80 Tracks (K5600.20)"
+        bool "5¼ Zoll, 80 Spuren, einseitig (K5600.20)"
+        gesperrt "die Systemdiskette hat dieses Format"
         help
             source=biop.mac diskA=10580
     config SYSTEM_DRIVE_A_11580
-        bool "DD, DS, 5', 80 Tracks (K5601 !!!)"
+        bool "5¼ Zoll, 80 Spuren, doppelseitig (K5601)"
         help
             source=biop.mac diskA=11580
     config SYSTEM_DRIVE_A_00877
-        bool "SD, SS, 8', 77 Tracks (MF3200)"
+        bool "8 Zoll, 77 Spuren, einfache Dichte (MF3200)"
+        gesperrt "die Systemdiskette hat dieses Format"
         help
             source=biop.mac diskA=00877
     config SYSTEM_DRIVE_A_10877
-        bool "DD, SS, 8', 77 Tracks (K5602.10, MF6400)"
+        bool "8 Zoll, 77 Spuren, doppelte Dichte (MF6400)"
+        gesperrt "die Systemdiskette hat dieses Format"
         help
             source=biop.mac diskA=10877
     config SYSTEM_DRIVE_A_0
         bool "Nicht vorhanden"
+        gesperrt "die Systemdiskette hat dieses Format"
         help
             source=biop.mac diskA=0
 endchoice
 
+config SYSTEM_VERIFY_A
+    bool "Laufwerk A prüflesen"
+    default n
+    help
+        source=biop.mac diskA=+2000
+        Liest jeden geschriebenen Sektor zurück: sicherer, aber langsamer.
+
 choice
-    prompt "Laufwerk B Typ"
+    prompt "Laufwerk B"
     default SYSTEM_DRIVE_B_11580
     config SYSTEM_DRIVE_B_10540
-        bool "DD, SS, 5', 40 Tracks (K5600.10)"
+        bool "5¼ Zoll, 40 Spuren, einseitig (K5600.10)"
         help
             source=biop.mac diskB=10540
     config SYSTEM_DRIVE_B_10580
-        bool "DD, SS, 5', 80 Tracks (K5600.20)"
+        bool "5¼ Zoll, 80 Spuren, einseitig (K5600.20)"
         help
             source=biop.mac diskB=10580
     config SYSTEM_DRIVE_B_11580
-        bool "DD, DS, 5', 80 Tracks (K5601 !!!)"
+        bool "5¼ Zoll, 80 Spuren, doppelseitig (K5601)"
         help
             source=biop.mac diskB=11580
     config SYSTEM_DRIVE_B_00877
-        bool "SD, SS, 8', 77 Tracks (MF3200)"
+        bool "8 Zoll, 77 Spuren, einfache Dichte (MF3200)"
         help
             source=biop.mac diskB=00877
     config SYSTEM_DRIVE_B_10877
-        bool "DD, SS, 8', 77 Tracks (K5602.10, MF6400)"
+        bool "8 Zoll, 77 Spuren, doppelte Dichte (MF6400)"
         help
             source=biop.mac diskB=10877
     config SYSTEM_DRIVE_B_0
@@ -144,27 +127,33 @@ choice
             source=biop.mac diskB=0
 endchoice
 
+config SYSTEM_VERIFY_B
+    bool "Laufwerk B prüflesen"
+    default n
+    help
+        source=biop.mac diskB=+2000
+
 choice
-    prompt "Laufwerk C Typ"
+    prompt "Laufwerk C"
     default SYSTEM_DRIVE_C_0
     config SYSTEM_DRIVE_C_10540
-        bool "DD, SS, 5', 40 Tracks (K5600.10)"
+        bool "5¼ Zoll, 40 Spuren, einseitig (K5600.10)"
         help
             source=biop.mac diskC=10540
     config SYSTEM_DRIVE_C_10580
-        bool "DD, SS, 5', 80 Tracks (K5600.20)"
+        bool "5¼ Zoll, 80 Spuren, einseitig (K5600.20)"
         help
             source=biop.mac diskC=10580
     config SYSTEM_DRIVE_C_11580
-        bool "DD, DS, 5', 80 Tracks (K5601 !!!)"
+        bool "5¼ Zoll, 80 Spuren, doppelseitig (K5601)"
         help
             source=biop.mac diskC=11580
     config SYSTEM_DRIVE_C_00877
-        bool "SD, SS, 8', 77 Tracks (MF3200)"
+        bool "8 Zoll, 77 Spuren, einfache Dichte (MF3200)"
         help
             source=biop.mac diskC=00877
     config SYSTEM_DRIVE_C_10877
-        bool "DD, SS, 8', 77 Tracks (K5602.10, MF6400)"
+        bool "8 Zoll, 77 Spuren, doppelte Dichte (MF6400)"
         help
             source=biop.mac diskC=10877
     config SYSTEM_DRIVE_C_0
@@ -173,27 +162,33 @@ choice
             source=biop.mac diskC=0
 endchoice
 
+config SYSTEM_VERIFY_C
+    bool "Laufwerk C prüflesen"
+    default n
+    help
+        source=biop.mac diskC=+2000
+
 choice
-    prompt "Laufwerk D Typ"
+    prompt "Laufwerk D"
     default SYSTEM_DRIVE_D_0
     config SYSTEM_DRIVE_D_10540
-        bool "DD, SS, 5', 40 Tracks (K5600.10)"
+        bool "5¼ Zoll, 40 Spuren, einseitig (K5600.10)"
         help
             source=biop.mac diskD=10540
     config SYSTEM_DRIVE_D_10580
-        bool "DD, SS, 5', 80 Tracks (K5600.20)"
+        bool "5¼ Zoll, 80 Spuren, einseitig (K5600.20)"
         help
             source=biop.mac diskD=10580
     config SYSTEM_DRIVE_D_11580
-        bool "DD, DS, 5', 80 Tracks (K5601 !!!)"
+        bool "5¼ Zoll, 80 Spuren, doppelseitig (K5601)"
         help
             source=biop.mac diskD=11580
     config SYSTEM_DRIVE_D_00877
-        bool "SD, SS, 8', 77 Tracks (MF3200)"
+        bool "8 Zoll, 77 Spuren, einfache Dichte (MF3200)"
         help
             source=biop.mac diskD=00877
     config SYSTEM_DRIVE_D_10877
-        bool "DD, SS, 8', 77 Tracks (K5602.10, MF6400)"
+        bool "8 Zoll, 77 Spuren, doppelte Dichte (MF6400)"
         help
             source=biop.mac diskD=10877
     config SYSTEM_DRIVE_D_0
@@ -201,261 +196,353 @@ choice
         help
             source=biop.mac diskD=0
 endchoice
-endmenu
 
-menu "Systemstart Einstellungen"
-
-config SYSTEM_AUTOEXEC_STR
-    string "Automatische Komando ausführung (autoexec)"
+config SYSTEM_VERIFY_D
+    bool "Laufwerk D prüflesen"
+    default n
     help
-        source=biop.mac kltbef=string
-        Es besteht die Moeglichkeit, beim Kaltstart des Systems automatisch
-        ein Kommando auszufuehren z.B. 'DIR *.COM'. Dies kann auch ueber SUBMIT eine Kommando-
-        folge sein.
+        source=biop.mac diskD=+2000
 
 choice
-    prompt "Ausführen bei:"
+    prompt "Diskettenpuffer"
+    default SYSTEM_DBUFSZ_10
+    config SYSTEM_DBUFSZ_10
+        bool "1 KByte"
+        help
+            source=biop.mac dbufsz=10
+            Empfohlen, meldet Schreibfehler sofort.
+    config SYSTEM_DBUFSZ_11
+        bool "2 KByte"
+        help
+            source=biop.mac dbufsz=11
+            Kostet 1 KByte Programmspeicher, meldet Schreibfehler verspätet.
+    config SYSTEM_DBUFSZ_12
+        bool "4 KByte"
+        help
+            source=biop.mac dbufsz=12
+            Kostet 3 KByte Programmspeicher, meldet Schreibfehler verspätet.
+endchoice
+
+endmenu
+
+menu "Systemstart"
+
+config SYSTEM_AUTOEXEC_STR
+    string "Autostart-Befehl"
+    pruefe autostart
+    help
+        source=biop.mac kltbef=string
+        In Großbuchstaben, z. B. DIR *.COM oder SUBM START.
+
+choice
+    prompt "Autostart ausführen"
     default SYSTEM_AUTOEXEC_COLD
     config SYSTEM_AUTOEXEC_COLD
-        bool "nur bei Kaltstart / Einschalten"
+        bool "nach dem Einschalten"
         help
             source=biop.mac cldcmx=0
-            Befehl wird nur beim Einschalten also Kaltstart des Systems ausgeführt
     config SYSTEM_AUTOEXEC_RESET
-        bool "Kaltstart und Reset"
+        bool "nach dem Einschalten und nach Reset"
         help
             source=biop.mac cldcmx=1
-            Befehl beim Einschalten also Kaltstart des Systems und nach einem Reset ausgeführt
 endchoice
+
+choice
+    prompt "CCP nach Programmende laden"
+    default SYSTEM_WARMSTART_KOPIE
+    config SYSTEM_WARMSTART_KOPIE
+        bool "aus einer Kopie im Speicher"
+        help
+            source=biop.mac wbootv=0
+            Schnell, belegt 2 KByte.
+    config SYSTEM_WARMSTART_KALT
+        bool "durch Neustart des Systems"
+        gesperrt "das System kann nach einem Programm hängen bleiben"
+        help
+            source=biop.mac wbootv=1
+            2 KByte mehr Programmspeicher.
+    config SYSTEM_WARMSTART_DISK
+        bool "von Diskette (@OS.COM)"
+        help
+            source=biop.mac wbootv=2
+            1,75 KByte mehr Programmspeicher. In Laufwerk A muss dann immer eine Systemdiskette liegen.
+    config SYSTEM_WARMSTART_RAM
+        bool "aus der RAM-Floppy"
+        nicht_mit SYSTEM_RAMDISK_NONE "der CCP läge auf dem Laufwerk M:"
+        help
+            source=biop.mac wbootv=3
+            1,75 KByte mehr Programmspeicher. Nur mit eingebauter Karte wählen, sonst kann das System hängen bleiben.
+endchoice
+endmenu
+
+menu "Bildschirm"
+
+choice
+    prompt "Bildschirmformat"
+    default SYSTEM_BAB_2
+    config SYSTEM_BAB_2
+        bool "80 × 24 Zeichen"
+        help
+            source=biop.mac bab=2
+    config SYSTEM_BAB_1
+        bool "64 × 16 Zeichen"
+        help
+            source=biop.mac bab=1
+            Für Rechner mit dem kleinen Bildschirm.
+endchoice
+
+choice
+    prompt "Anderes Bildschirmformat versuchen"
+    default SYSTEM_BABDYN_0
+    help
+        Wirkt nur mit Uhr, bei der Frage nach der Zeit.
+    config SYSTEM_BABDYN_0
+        bool "nur mit ESC"
+        help
+            source=biop.mac babdyn=0
+    config SYSTEM_BABDYN_10
+        bool "mit ESC und nach 10 Sekunden ohne Eingabe"
+        help
+            source=biop.mac babdyn=10
+            Für Disketten, die auf Rechnern mit beiden Bildschirmen starten sollen.
+endchoice
+
+choice
+    prompt "Statuszeile"
+    default SYSTEM_STATUSZEILE_ON
+    config SYSTEM_STATUSZEILE_ON
+        bool "Ja"
+        help
+            source=biop.mac cpastz=1 babbig=0
+            Zeigt Laufwerke, Uhr und Tastaturpuffer. Bei 64 × 16 Zeichen nur mit geänderter Lötbrücke X12 sichtbar.
+    config SYSTEM_STATUSZEILE_AUS
+        bool "Nein"
+        help
+            source=biop.mac cpastz=0 babbig=0
+    config SYSTEM_STATUSZEILE_TEXT
+        bool "Nein, dafür eine Textzeile mehr"
+        nicht_mit SYSTEM_BAB_1 "ohne geänderte Lötbrücke X12 bleibt die 17. Zeile unsichtbar"
+        help
+            source=biop.mac cpastz=0 babbig=1
+endchoice
+
+config SYSTEM_STATUSZEILE_STR
+    string "Statuszeile: eigener Text"
+    pruefe statuszeile
+    help
+        source=biopcrtc.mac stzb=string
+        Höchstens 17 Zeichen.
+
+choice
+    prompt "Statuszeile: Darstellung"
+    default SYSTEM_STATUSZEILE_90
+    config SYSTEM_STATUSZEILE_90
+        bool "invers"
+        help
+            source=biop.mac stzfrm=90h
+    config SYSTEM_STATUSZEILE_91
+        bool "invers, andere Helligkeit"
+        help
+            source=biop.mac stzfrm=91h
+    config SYSTEM_STATUSZEILE_80
+        bool "normal"
+        help
+            source=biop.mac stzfrm=80h
+    config SYSTEM_STATUSZEILE_81
+        bool "normal, andere Helligkeit"
+        help
+            source=biop.mac stzfrm=81h
+endchoice
+
+choice
+    prompt "Kursor"
+    default SYSTEM_KURSOR_2
+    config SYSTEM_KURSOR_0
+        bool "Block, blinkend"
+        help
+            source=biop.mac csf=0
+    config SYSTEM_KURSOR_1
+        bool "Strich, blinkend"
+        help
+            source=biop.mac csf=1
+    config SYSTEM_KURSOR_2
+        bool "Block, ruhend"
+        help
+            source=biop.mac csf=2
+    config SYSTEM_KURSOR_3
+        bool "Strich, ruhend"
+        help
+            source=biop.mac csf=3
+endchoice
+
+config SYSTEM_ZEICHENSATZ2
+    bool "Zweiter Zeichensatz"
+    default n
+    help
+        source=biop.mac zs2var=1
+        Programme können ihn per Steuerzeichen einschalten.
+
+config SYSTEM_ADM3A
+    bool "Steuerzeichen des ADM-3A"
+    default n
+    help
+        source=biop.mac adm3a=1
+        Für Programme, die auf dieses Terminal eingestellt sind.
+
 endmenu
 
 menu "Systemfunktionen"
+
 config SYSTEM_BCD_UHR
-        bool "Uhr"
-        help
-            source=biop.mac uhrvar=1
-            Verwendung BCD Uhr auf System CTC Kanahl 3
-config SYSTEM_STATUSZEILE_ON
-        bool "Statuszeile"
-        help
-            source=biop.mac cpastz=1
-            Statuszeile anzeigen (nur für PC1715)
-config SYSTEM_STATUSZEILE_STR
-    string "BIOS-Meldung in Statuszeile (Text)"
+    bool "Uhr"
     help
-        source=biopcrtc.mac stzb=string
-        in der Statuszeile etwa mittig kann ein kurzer Text angezeigt werden. Orsprünglich war das "**CP/A**  AdW/IIR"
+        source=biop.mac uhrvar=1
+        Fragt beim Start nach der Zeit. Belegt den CTC-Kanal 3.
 
-choice
-    prompt "Format der Statuszeile"
-    config SYSTEM_STATUSZEILE_90
-            bool "Statuszeile invers, normale Helligkeit"
-            help
-                source=biop.mac stzfrm=90h
-                invers, normale Helligkeit
-    config SYSTEM_STATUSZEILE_91
-            bool "Statuszeile invers, andere  Helligkeit"
-            help
-                source=biop.mac stzfrm=91h
-                invers, andere  Helligkeit
-    config SYSTEM_STATUSZEILE_80
-            bool "Statuszeile nicht invers, normale Helligkeit"
-            help
-                source=biop.mac stzfrm=80h
-                nicht invers, normale Helligkeit
-    config SYSTEM_STATUSZEILE_81
-            bool "Statuszeile nicht invers, andere  Helligkeit"
-            help
-                source=biop.mac stzfrm=81h
-                nicht invers, andere  Helligkeit
-endchoice
-config SYSTEM_FORMATERKENNUNG
-        bool "autom. Formaterkennung"
-        default y
-        help
-            source=biop.mac format=1
-            Es wird eine automatische Formaterkennung fuer gaengige CP/M-
-            Diskettenformate einschliesslich der SCP-Hausformate von CP/A
-            unterstuetzt. Dies kann unterdrueckt werden, wenn nur mit
-            festen Formaten gearbeitet wird (und eine extra CP/A-Variante
-            fuer den Datenaustausch mit Formaterkennung existiert). In
-            diesem Fall haben die Disketten das Standard-CP/A-Format ent-
-            sprechend dem vorgegebenen LW-Typ.
+config SYSTEM_STOP_FUNCTION
+    bool "STOP-Taste"
+    default y
+    help
+        source=biop.mac stpvar=1
+        Hält das System jederzeit an. Danach ist z. B. eine Hardcopy möglich.
+
 config SYSTEM_MONITOR
-        bool "Verwendung Bios-Monitor"
-        default n
-        help
-            source=biop.mac monitor=1
-            Der  BIOS-Monitor  stellt - seine Generierung vorausgesetzt  -  
-            einen  Satz von residenten Funktionen bereit,  die somit  ohne  
-            Veraenderung  der Speicherplatzbelegung  staendig,  d.h.  auch  
-            waehrend der Arbeit eines Nutzerprogramms zur Verfuegung  ste- 
-            hen. Die Benutzung des Bios-Motitors ist in cpa_doc.txt beschrieben
-
-config SYSTEM_UMLAUT_ENCODING
-    bool "Umlautumcodierung aktivieren"
-    help
-        source=biop.mac umlaut=1
-        Aktiviert die Umcodierung für deutsche Umlaute im Zeichensatz.
-        Umlaute werden auf dem Bildschirm korrekt dargestellt, sofern
-        ein passender Zeichengenerator vorhanden ist. Siehe cpa_doc.txt
-        und BIOS-Dokumentation für Details.
+    bool "BIOS-Monitor"
     default n
+    braucht SYSTEM_STOP_FUNCTION "beide benutzen denselben Stack"
+    help
+        source=biop.mac monitor=1
+        Speicher und Register jederzeit per Monitor-Taste ansehen.
+
+config SYSTEM_FEHLERMELDUNGEN
+    bool "Ausführliche Fehlermeldungen"
+    default n
+    help
+        source=biop.mac errvar=1
+        Das BIOS nennt z. B. bei Diskettenfehlern die Ursache.
+
+config SYSTEM_IBMFORMAT
+    bool "IBM-Disketten erkennen"
+    default y
+    help
+        source=biop.mac ibmfrm=1
+        8 Zoll ohne Systemspuren (SIOS-Datendisketten).
 
 endmenu
-menu "Serielle Schnittstellen und Drucker"
+
+menu "Drucker und Kopplung"
 
 config SYSTEM_SERIAL_IOBTTY
-    string "iobtty (Drucker 1: Schnittstellen-Konfiguration)"
+    string "Drucker 1: Übertragung (iobtty)"
+    pruefe schnittstelle0178
     help
         source=biop.mac iobtty=hexstring
-        Konfiguriert die serielle Schnittstelle für Drucker 1.
-        Format: PSCBT
-        P: Parität (0=keine, 1=ungerade, 2=gerade)
-        S: Stopbits (1=1, 2=2, 3=1.5)
-        C: Datenbits (5..8)
-        B: Baudrate (1=9600,2=4800,3=2400,4=1200,5=600,6=300,7=150,8=100,9=75)
-        T: Treiber/Protokoll (0=DC1/DC3, 1=DTR+DSR, 2=Strombauch, 3=DTR+CTS, 5=PIO, ...)
-        Beispiel: 01811 (ohne Parität, 1 Stopbit, 8 Bit, 9600 Bd, DTR)
-        Beispiel: 11710 (ungerade Parität, 1 Stopbit, 7 Bit, 9600 Bd, DC1/3)
-        Siehe biop.mac Zeilen 349.387-489 für Details und weitere Beispiele.
+        0 = kein Drucker, 00007 oder 00008 = PIO-Drucker 1156, sonst fünf Ziffern, z. B. 01811:
+        Parität (0 keine, 1 ungerade, 2 gerade), Stoppbits (1, 2, 3 = 1,5), Datenbits (5–8),
+        Baud (1 = 9600, 2 = 4800, 3 = 2400, 4 = 1200 … 9 = 75), Protokoll (0 DC1/DC3, 1 DTR).
 
 config SYSTEM_SERIAL_TTYDAT
-    string "ttydat (Daten-Adresse Drucker 1)"
+    string "Drucker 1: Datenport (ttydat)"
+    pruefe port
     help
         source=biop.mac ttydat=hexstring
-        Datenadresse für Drucker 1. Mögliche Anschlüsse und Adressen:
-        Printer (nur senden) 0ch, V24 0dh, Kanal A (IFSS) 14h, Kanal B (IFSS) 15h
-        Siehe biop.mac Zeilen 349-387 für weitere Karten und Bemerkungen.
+        Druckerbuchse 0ch, V.24 0dh, IFSS A 14h, IFSS B 15h.
 
 config SYSTEM_SERIAL_TTYSTA
-    string "ttysta (Status-Adresse Drucker 1)"
+    string "Drucker 1: Statusport (ttysta)"
+    pruefe port
     help
         source=biop.mac ttysta=hexstring
-        Statusadresse für Drucker 1. Mögliche Anschlüsse und Adressen:
-        Printer (nur senden) 0eh, V24 0fh, Kanal A (IFSS) 16h, Kanal B (IFSS) 16h
-        Siehe biop.mac Zeilen 349-387 für weitere Karten und Bemerkungen.
+        Druckerbuchse 0eh, V.24 0fh, IFSS A 16h, IFSS B 17h.
 
 config SYSTEM_SERIAL_TTYCTS
-    string "ttycts (CTS-Adresse Drucker 1)"
+    string "Drucker 1: Sendetakt, CTC (ttycts)"
+    pruefe port
     help
         source=biop.mac ttycts=hexstring
-        CTS-Adresse für Drucker 1. Mögliche Anschlüsse und Adressen:
-        Printer (nur senden) 08h, V24 09h, Kanal A (IFSS) 10h, Kanal B (IFSS) 12h
-        Siehe biop.mac Zeilen 349-387 für weitere Karten und Bemerkungen.
+        Druckerbuchse 08h, V.24 09h, IFSS A 10h, IFSS B 12h.
 
 config SYSTEM_SERIAL_TTYCTR
-    string "ttyctr (CTR-Adresse Drucker 1)"
+    string "Drucker 1: Empfangstakt, CTC (ttyctr)"
+    pruefe port
     help
         source=biop.mac ttyctr=hexstring
-        CTR-Adresse für Drucker 1. Mögliche Anschlüsse und Adressen:
-        Printer (nur senden) 08h, V24 09h, Kanal A (IFSS) 11h, Kanal B (IFSS) 12h
-        Siehe biop.mac Zeilen 349-387 für weitere Karten und Bemerkungen.
+        Wie der Sendetakt, nur bei IFSS A 11h.
 
-# Zweiter Drucker
+config SYSTEM_L2BAHN
+    string "Drucker 1: Spalte der zweiten Bahn (l2bahn)"
+    pruefe byte
+    help
+        source=biop.mac l2bahn=hexstring
+        0 = nur eine Bahn, sonst z. B. 138.
+
 config SYSTEM_SERIAL_IOBLPT
-    string "ioblpt (Drucker 2: Schnittstellen-Konfiguration)"
+    string "Drucker 2: Übertragung (ioblpt)"
+    pruefe schnittstelle0178
     help
         source=biop.mac ioblpt=hexstring
-        Konfiguriert die serielle Schnittstelle für Drucker 2
-        Format: PSCBT
-        P: Parität (0=keine, 1=ungerade, 2=gerade)
-        S: Stopbits (1=1, 2=2, 3=1.5)
-        C: Datenbits (5..8)
-        B: Baudrate (1=9600,2=4800,3=2400,4=1200,5=600,6=300,7=150,8=100,9=75)
-        T: Treiber/Protokoll (0=DC1/DC3, 1=DTR+DSR, 2=Strombauch, 3=DTR+CTS, 5=PIO, ...)
-        Beispiel: 01811 (ohne Parität, 1 Stopbit, 8 Bit, 9600 Bd, DTR)
-        Beispiel: 11710 (ungerade Parität, 1 Stopbit, 7 Bit, 9600 Bd, DC1/3)
-        Siehe biop.mac Zeilen 349.387-489 für Details und weitere Beispiele.
+        Wie bei Drucker 1.
 
 config SYSTEM_SERIAL_LPTDAT
-    string "lptdat (Daten-Adresse Drucker 2)"
+    string "Drucker 2: Datenport (lptdat)"
+    pruefe port
     help
         source=biop.mac lptdat=hexstring
-        Datenadresse für Drucker 1. Mögliche Anschlüsse und Adressen:
-        Printer (nur senden) 0ch, V24 0dh, Kanal A (IFSS) 14h, Kanal B (IFSS) 15h
-        Siehe biop.mac Zeilen 349-387 für weitere Karten und Bemerkungen.
 
 config SYSTEM_SERIAL_LPTSTA
-    string "lptsta (Status-Adresse Drucker 2)"
+    string "Drucker 2: Statusport (lptsta)"
+    pruefe port
     help
         source=biop.mac lptsta=hexstring
-        Statusadresse für Drucker 2. Mögliche Anschlüsse und Adressen:
-        Printer (nur senden) 0eh, V24 0fh, Kanal A (IFSS) 16h, Kanal B (IFSS) 16h
-        Siehe biop.mac Zeilen 349-387 für weitere Karten und Bemerkungen.
 
 config SYSTEM_SERIAL_LPTCTS
-    string "lptcts (CTS-Adresse Drucker 2)"
+    string "Drucker 2: Sendetakt, CTC (lptcts)"
+    pruefe port
     help
         source=biop.mac lptcts=hexstring
-        CTS-Adresse für Drucker 2. Mögliche Anschlüsse und Adressen:
-        Printer (nur senden) 08h, V24 09h, Kanal A (IFSS) 10h, Kanal B (IFSS) 12h
-        Siehe biop.mac Zeilen 349-387 für weitere Karten und Bemerkungen.
 
 config SYSTEM_SERIAL_LPTCTR
-    string "lptctr (CTR-Adresse Drucker 2)"
+    string "Drucker 2: Empfangstakt, CTC (lptctr)"
+    pruefe port
     help
         source=biop.mac lptctr=hexstring
-        CTR-Adresse für Drucker 1. Mögliche Anschlüsse und Adressen:
-        Printer (nur senden) 08h, V24 09h, Kanal A (IFSS) 11h, Kanal B (IFSS) 12h
-        Siehe biop.mac Zeilen 349-387 für weitere Karten und Bemerkungen.
 
-# Koppelschnittstelle
 config SYSTEM_SERIAL_IOBUC1
-    string "iobuc1 (Koppelschnittstelle: Schnittstellen-Konfiguration)"
+    string "Kopplung: Übertragung (iobuc1)"
+    pruefe uc101
     help
         source=biop.mac iobuc1=hexstring
-        Konfiguriert die serielle Schnittstelle für die Koppelschnittstelle (UC1).
-        Format: PSCBT
-        P: Parität (0=keine, 1=ungerade, 2=gerade)
-        S: Stopbits (1=1, 2=2, 3=1.5)
-        C: Datenbits (5..8)
-        B: Baudrate (1=9600,2=4800,3=2400,4=1200,5=600,6=300,7=150,8=100,9=75)
-        T: Treiber/Protokoll (0=DC1/DC3, 1=DTR+DSR, 2=Strombauch, 3=DTR+CTS, 5=PIO, ...)
-        Beispiel: 01811 (ohne Parität, 1 Stopbit, 8 Bit, 9600 Bd, DTR)
-        Beispiel: 11710 (ungerade Parität, 1 Stopbit, 7 Bit, 9600 Bd, DC1/3)
-        Siehe biop.mac Zeilen 349.387-489 für Details und weitere Beispiele.
+        0 = keine, sonst wie bei Drucker 1 (ohne PIO).
 
 config SYSTEM_SERIAL_UC1DAT
-    string "uc1dat (Daten-Adresse UC1)"
+    string "Kopplung: Datenport (uc1dat)"
+    pruefe port
     help
         source=biop.mac uc1dat=hexstring
-        Datenadresse für UC1. Mögliche Anschlüsse und Adressen:
-        Printer (nur senden) 0ch, V24 0dh, Kanal A (IFSS) 14h, Kanal B (IFSS) 15h
-        Siehe biop.mac Zeilen 349-387 für weitere Karten und Bemerkungen.
 
 config SYSTEM_SERIAL_UC1STA
-    string "uc1sta (Status-Adresse UC1)"
+    string "Kopplung: Statusport (uc1sta)"
+    pruefe port
     help
         source=biop.mac uc1sta=hexstring
-        Statusadresse für UC1. Mögliche Anschlüsse und Adressen:
-        Printer (nur senden) 0eh, V24 0fh, Kanal A (IFSS) 16h, Kanal B (IFSS) 16h
-        Siehe biop.mac Zeilen 349-387 für weitere Karten und Bemerkungen.
 
 config SYSTEM_SERIAL_UC1CTS
-    string "uc1cts (CTS-Adresse UC1)"
+    string "Kopplung: Sendetakt, CTC (uc1cts)"
+    pruefe port
     help
         source=biop.mac uc1cts=hexstring
-        CTS-Adresse für UC1. Mögliche Anschlüsse und Adressen:
-        Printer (nur senden) 08h, V24 09h, Kanal A (IFSS) 10h, Kanal B (IFSS) 12h
-        Siehe biop.mac Zeilen 349-387 für weitere Karten und Bemerkungen.
 
 config SYSTEM_SERIAL_UC1CTR
-    string "uc1ctr (CTR-Adresse UC1)"
+    string "Kopplung: Empfangstakt, CTC (uc1ctr)"
+    pruefe port
     help
         source=biop.mac uc1ctr=hexstring
-        CTR-Adresse für UC1. Mögliche Anschlüsse und Adressen:
-        Printer (nur senden) 08h, V24 09h, Kanal A (IFSS) 11h, Kanal B (IFSS) 12h
-        Siehe biop.mac Zeilen 349-387 für weitere Karten und Bemerkungen.
 
 config SYSTEM_SERIAL_UC1BFL
-    string "uc1bfl (UC1-Pufferlänge)"
+    string "Kopplung: Empfangspuffer (uc1bfl)"
+    pruefe byte
     help
         source=biop.mac uc1bfl=hexstring
-        Länge des UC1-Puffers. Muss z.B. 2k Bildschirmrollen abfangen können.
-        Empfohlen: >=20 bei 9600 Baud.
-        Beispiel: 20
-        Siehe biop.mac Kommentar zu uc1bfl.
-
+        0 bis 255 Zeichen, bei 9600 Baud mindestens 20.
 
 endmenu

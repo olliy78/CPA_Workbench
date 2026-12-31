@@ -4,7 +4,7 @@
 #   ./run_tests.sh              alles außer kombi und installer (rund 1 Minute)
 #   ./run_tests.sh schnell      ohne Bauen und Booten (Sekunden)
 #   ./run_tests.sh boot         nur: bauen, im Emulator starten, Befehle eintippen
-#   ./run_tests.sh kombi        Systemoptionen der A5120-Varianten in Kombination (dauert)
+#   ./run_tests.sh kombi        Systemoptionen aller Varianten in Kombination (dauert)
 #   ./run_tests.sh installer    Paket bauen und wirklich installieren (lädt rund 200 MB)
 #   ./run_tests.sh abdeckung    wie ohne Angabe, dazu die Zeilenabdeckung
 #

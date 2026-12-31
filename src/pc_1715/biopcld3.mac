@@ -9,8 +9,32 @@ uhrin1:	ld	(hl),'0'
 	ld	hl,uhrins
 	call	putmes
 
+	ld	hl,babdyn	;max. Wartezeit in Sekunden
+uhrw3:	push	hl
+	ld	b,100		;100*10ms=1 Sek.
+uhrw2:	push	bc
+	call	const		;Zeichen da?
+	or	a
+	jr	nz,uhrw1	;ja
+	ld	b,1
+	call	wait10		;10 ms warten
+	pop	bc
+	djnz	uhrw2
+	pop	hl
+	dec	hl
+	ld	a,h
+	or	l		;Wartezeit abgelaufen?
+	jr	nz,uhrw3	;nein
+babsw:	ld	a,(babfrm)
+	xor	40h		;umschalten Bildschirmformat
+	ld	(babfrm),a
+	jp	cldrty		;Kaltstart wiederholen
+uhrw1:	pop	bc
+	pop	hl
 	call	conin		;Zeichen holen
 	pop	hl
+	cp	1bh		;ESC
+	jr	z,babsw		;ja, BS umschalten
 	cp	0dh		;CR?
 	jp	z,uhrine	;ja, fertig
 	cp	08h		;back?
@@ -48,8 +72,15 @@ uhrinb:	dec	hl		;back ausfuehren
 	jr	z,uhrinb	;ja, uebergehen
 	jr	uhrin1
 uhrini:	db	0dh,0ah,83h	;Kursor aus, da nicht ok
-	db	'- Bitte aktuelle Uhrzeit in der Form HH:MM eingeben!'
- 	db	0dh,0ah
+	db	'- Bitte aktuelle Uhrzeit in der Form HH:MM'
+	db	0dh,0ah
+	db	'  oder ESC fuer anderes Bildschirmformat eingeben!'
+ IF babdyn
+	db	0dh,0ah
+	db	'  (nach '
+	decout	babdyn
+	db	' Sekunden ohne Eingabe wird ESC simuliert)'
+ ENDIF
 	db	'    '		;Uhrzeit einruecken
 	db	0		;Ende des Textes
 uhrins:	db	'00:00',8,8,8,8,8,0
@@ -319,4 +350,4 @@ kaltsl	equ	$-kaltsc
 
 kalten	equ	$
 
-
+

@@ -1,4 +1,4 @@
-"""Kombinationen der Systemoptionen einer A5120-Variante: jedes Paar zulässiger Werte kommt vor.
+"""Kombinationen der Systemoptionen einer Variante: jedes Paar zulässiger Werte kommt vor.
 
 Einzeln geprüfte Optionen reichen nicht: beim bc_a5120 ließen sich 24 von 64 Kombinationen aus lauter für sich
 funktionierenden Optionen ursprünglich nicht übersetzen, andere starteten nicht.
@@ -13,10 +13,13 @@ from conftest import PROJEKT
 from cpa_kconfig_parser import KconfigChoice, KconfigMenu, parse_kconfig
 from cpa_regeln import optionen, pruefe
 
-VARIANTEN = ['bc_a5120', 'bc_a5120_920615', 'gide_a5120']
+VARIANTEN = ['bc_a5120', 'bc_a5120_920615', 'gide_a5120', 'pc_1715']
 
 PORTS = {'V24': ('50h', '51h', '0ch', '0ch'), 'IFSS': ('5eh', '5fh', '58h', '58h'),
-         'IFSS2': ('52h', '53h', '0ch', '0ch'), 'PIO': ('54h', '56h', '0', '0')}
+         'IFSS2': ('52h', '53h', '0ch', '0ch'), 'PIO': ('54h', '56h', '0', '0'),
+         # PC 1715
+         'P-DRUCKER': ('0ch', '0eh', '08h', '08h'), 'P-V24': ('0dh', '0fh', '09h', '09h'),
+         'P-IFSSA': ('14h', '16h', '10h', '11h'), 'P-IFSSB': ('15h', '17h', '12h', '12h')}
 
 
 def geraet(name, typ, ports='V24'):
@@ -38,18 +41,29 @@ DRUCKER = [{**geraet('TTY', *t), **geraet('LPT', *p)} for t, p in (
     (('00008', 'PIO'), ('00007', 'PIO')))]
 UC1 = [geraet('UC1', '0'), geraet('UC1', '01811'), geraet('UC1', '11710', 'IFSS2'),
        geraet('UC1', '01813')]
+DRUCKER_1715 = [{**geraet('TTY', *t), **geraet('LPT', *p)} for t, p in (
+    (('0',), ('0',)),
+    (('01811', 'P-DRUCKER'), ('0',)),
+    (('01811', 'P-DRUCKER'), ('11710', 'P-IFSSA')),
+    (('11710', 'P-IFSSA'), ('01811', 'P-DRUCKER')),
+    (('00007', 'PIO'), ('00008', 'PIO')),
+    (('00008', 'PIO'), ('01811', 'P-DRUCKER')))]
+# Die Kopplung braucht einen Kanal B.
+UC1_1715 = [geraet('UC1', '0'), geraet('UC1', '01811', 'P-V24'), geraet('UC1', '11710', 'P-IFSSB')]
 NANOS = [{f'SYSTEM_NANOS_ADR{i}': a for i, a in enumerate(satz, 1)}
          for satz in (('0c0h', '0c8h', '0d0h', '0d8h'), ('88h', '0b0h', '0b8h', '0e0h'))]
 # RTC oder eigene Uhr, das Datum nur zu letzterer: drei Optionen, vier zulässige Fälle.
 UHREN = [dict(zip(('SYSTEM_RTCGUNX', 'SYSTEM_BCD_UHR', 'SYSTEM_DATUM'), an))
          for an in (('y', None, None), (None, 'y', None), (None, 'y', 'y'), (None, None, None))]
-TEXTE = [DRUCKER, UC1, NANOS, [{'SYSTEM_SERIAL_UC1BFL': w} for w in ('20', '0ffh')],
+TEXTE = [NANOS, [{'SYSTEM_SERIAL_UC1BFL': w} for w in ('20', '0ffh')],
          [{'SYSTEM_AUTOEXEC_STR': w} for w in ('DIR *.COM', '', 'DIR @OS.COM')],
          [{'SYSTEM_GIDEADR': w} for w in ('0d0h', '90h')],
-         [{'SYSTEM_HDTIM': w} for w in ('1', '10')]]
+         [{'SYSTEM_HDTIM': w} for w in ('1', '10')],
+         [{'SYSTEM_L2BAHN': w} for w in ('0', '138')],
+         [{'SYSTEM_STATUSZEILE_STR': w} for w in ('**CP/A**  AdW/IIR', '', 'PC 1715')]]
 
 
-def _faktoren(kconfig):
+def _faktoren(kconfig, variante):
     """(Faktoren, Grundkonfiguration): je Faktor seine Werte, ein Wert ist ein Stück Konfiguration."""
     faktoren = []
 
@@ -64,7 +78,8 @@ def _faktoren(kconfig):
                 faktoren.append([{e.name: w} for w in ((None,) if e.gesperrt else ('y', None))])
     sammle(kconfig.children)
     opt = {o.name: o for o in optionen(kconfig)}
-    for f in TEXTE:                             # nur Felder, die es in dieser Variante gibt
+    geraete = [DRUCKER_1715, UC1_1715] if variante == 'pc_1715' else [DRUCKER, UC1]
+    for f in geraete + TEXTE:                             # nur Felder, die es in dieser Variante gibt
         if set(f[0]) <= set(opt):
             ohnehin = set(pruefe(kconfig, {}))  # nicht jede Variante hat alle Druckertreiber
             faktoren.append([w for w in f if set(pruefe(kconfig, als_config(w))) <= ohnehin])
@@ -101,7 +116,7 @@ def alle_paare(variante):
     Fester Startwert und nur ganze Zahlen: jeder Testprozess muss dieselbe Liste erhalten.
     """
     kconfig = parse_kconfig(str(PROJEKT / 'config' / variante / 'Kconfig.system'))
-    (faktoren, grund), zufall = _faktoren(kconfig), random.Random(1715)
+    (faktoren, grund), zufall = _faktoren(kconfig, variante), random.Random(1715)
     n = len(faktoren)
     offen = {(i, a, j, b) for i, j in itertools.combinations(range(n), 2)
              for a in range(len(faktoren[i])) for b in range(len(faktoren[j]))}

@@ -1,6 +1,8 @@
 ;**************************************************************
 ; Initialisierung der RAF, Teil 2 (eigentliche Initialisierung)
-; Version 28.04.88
+; 17.06.88
+; 14.01.89
+; - Fehlerkorrektur bei 'rafpar eq 2': Dir wurde nicht geloescht
 ;**************************************************************
 
 	ld	hl,0
@@ -27,30 +29,34 @@ rafitr	equ	$-2		;Spuranzahl
 ;==============================
 	ld	hl,0		;ab Spur 0
 rafpi2:
-	push	bc
-	push	hl
+ IF rafpar eq 2
+	push	bc		;retten Spuranzahl
+ ENDIF
+	push	hl		;retten Spur
 	ld	ix,rafmft
 	call	rafhld
 	ld	hl,rafms9
 	call	putmes
 
 	pop	de		;zu initialisierende Spur
+ IF rafpar eq 2
 	push	de
+ ENDIF
 	ld	hl,raftrt-1	;Tabelle der RAF-Kapazitaeten je Karte
 	ld	a,e
-	ld	c,raf_d-2	;Beginn bei RAF-Karte mit niedriegster I/O-Adr.
+	ld	c,raf_d-2	;Beginn bei RAF-Karte mit niedrigster I/O-Adr.
 rafpi1:	inc	c
 	inc	c		;naechste Karte
 	inc	hl		;naechste Kapazitaet
 	sub	(hl)		;ist gesuchte Spur auf dieser Karte?
-	jr	nc,rafst1	;nein
+	jr	nc,rafpi1	;nein
 	dec	d		;war Spur >=100h?
 	jr	z,rafpi1	;ja, weitersuchen
 	add	a,(hl)		;relative Spur in aktueller Karte
 	ld	d,a		;0..127
 
 	ld	a,0e5h		;dirbuf mit E5 vorloeschen
-	call	rafdic
+	call	rafidc
 	xor	a		;Sektor 0
 rafpit:	ld	e,a
 	call	rafpiw		;Sektor schreiben
@@ -67,7 +73,6 @@ rafpit:	ld	e,a
 	call	rafidc		;dirbuf mit Parity-Byte fuellen
 	ld	a,127		;Parity-Sektor
 	call	rafpiw
- ENDIF
 	pop	hl		;initialisierte Spur
 	inc	hl		;naechste Spur
 	pop	bc
@@ -75,6 +80,7 @@ rafpit:	ld	e,a
 	ld	a,b
 	or	c		;noch eine Spur?
 	jr	nz,rafpi2
+ ENDIF
 	jr	rafpie
 
 ; Fuellen dirbuf mit Konstante in (A)
@@ -494,4 +500,3 @@ ra8192:	dw	8192
 rafil:	ex	de,hl
 	call	putmes
 rafil1:
-

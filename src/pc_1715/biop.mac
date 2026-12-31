@@ -708,19 +708,17 @@ bab	equ	2	;=1 fuer BAB1, =2 fuer BAB2
 ;erneut versucht. Die gleiche Wirkung hat die Eingabe von ESC
 ;statt der Uhrzeit.
 
-babdyn	equ	10	;max. Wartezeit in Sekunden auf Uhr-
+babdyn	equ	0	;max. Wartezeit in Sekunden auf Uhr-
 			;zeiteingabe bis Wechsel des Bild-
 			;schirmformates
 			;=0 fuer unendlich (18,2 Std.)
 
 ;Ist keine CP/A-Statuszeile gefordert, so kann eine zusaetzliche
 ;Bildschirmzeile gefordert werden (17 bzw. 25 Zeilen).
- if cpastz
-babbig	equ	0	;bei Statuszeile immer 16 bzw. 24
- else
-babbig	equ	1	;=0 fuer normale Zeilenzahl
-			;=1 fuer zusaetzliche Zeile
- endif 
+babbig	equ	0	;=0 fuer normale Zeilenzahl
+			;=1 fuer zusaetzliche Zeile, nur bei cpastz=0
+;Der kleine Bildschirm zeigt die 17. Zeile nur mit geaenderter Loet-
+;bruecke X12, sonst steht dort nochmals die erste.
 ; vorgegebene Werte fuer Bildschirm:
 ;-----------------------------------
 bsanf2	equ	0f800h		;Anfang Bildschirmpuffer BAB2

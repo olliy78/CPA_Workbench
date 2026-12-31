@@ -1,4 +1,4 @@
-"""Was die Systemkonfigurationen der A5120-Varianten zulassen (tools/cpa_regeln.py, Kconfig.system)."""
+"""Was die Systemkonfigurationen der Varianten zulassen (tools/cpa_regeln.py, Kconfig.system)."""
 
 import os
 
@@ -133,6 +133,15 @@ def test_einzelne_regeln(kconfig, grund, werte, teil):
     ('bc_a5120_920615', {'MONITOR': None}, None),
     ('bc_a5120_920615', {'MONITOR': None, 'MEMORY_PROTECTION': 'y'}, 'im Monitor'),
     ('bc_a5120_920615', {'WARMSTART_KOPIE': None, 'WARMSTART_KALT': 'y'}, 'hängen'),
+    ('pc_1715', {'SERIAL_IOBTTY': '00005'}, 'möglich sind 0, 1, 7 und 8'),
+    ('pc_1715', {'SERIAL_IOBTTY': '00007', 'SERIAL_IOBLPT': '00008'}, None),
+    ('pc_1715', {'SERIAL_IOBUC1': '01813'}, 'möglich sind 0 und 1'),
+    ('pc_1715', {'MONITOR': 'y', 'STOP_FUNCTION': None}, 'STOP'),
+    ('pc_1715', {'STATUSZEILE_STR': 'X' * 17}, None),
+    ('pc_1715', {'STATUSZEILE_STR': 'X' * 18}, '17 Zeichen'),
+    ('pc_1715', {'STATUSZEILE_STR': None}, None),
+    ('pc_1715', {'STATUSZEILE_ON': None, 'STATUSZEILE_TEXT': 'y'}, None),
+    ('pc_1715', {'STATUSZEILE_ON': None, 'STATUSZEILE_TEXT': 'y', 'BAB_2': None, 'BAB_1': 'y'}, 'X12'),
     ('gide_a5120', {'BCD_UHR': 'y'}, 'derselben Stelle'),
     ('gide_a5120', {'BCD_UHR': 'y', 'RTCGUNX': None}, None),
     ('gide_a5120', {'FORMATERKENNUNG': None}, 'Systemspur'),

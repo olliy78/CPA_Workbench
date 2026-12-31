@@ -83,6 +83,15 @@ def _autostart(wert):
     return ''
 
 
+def _statuszeile(wert):
+    if len(wert) > 17:
+        # In diesem Feld erscheinen auch die BIOS-Meldungen, und die sind 17 Zeichen lang.
+        return f'höchstens 17 Zeichen (es sind {len(wert)})'
+    if not wert.isascii() or not wert.isprintable() or re.search(r'[\'"\\]', wert):
+        return 'keine Umlaute, Anführungszeichen, Apostrophe und Rückstriche'
+    return ''
+
+
 def treiber(wert):
     """Treiber-Typ aus PSCBT; '' ohne Gerät (0)."""
     return '' if not (wert or '').strip('0') else wert[-1]
@@ -104,10 +113,12 @@ def _schnittstelle(wert, uc1=False, typen='013', pio='5678'):
             + ('' if uc1 else '; PIO-Drucker ' + ' oder '.join(f'0000{p}' for p in pio)) + '; 0 = kein Gerät')
 
 
-PRUEFER = {'port': _port, 'nanos': _nanos, 'byte': _byte, 'autostart': _autostart,
+PRUEFER = {'port': _port, 'statuszeile': _statuszeile, 'nanos': _nanos, 'byte': _byte, 'autostart': _autostart,
            'schnittstelle': _schnittstelle, 'uc1': lambda w: _schnittstelle(w, uc1=True),
            # Die älteren Quellen (bc_a5120_920615) haben nur die Treiber 0, 1 und 5.
            'schnittstelle015': lambda w: _schnittstelle(w, typen='01', pio='5'),
+           # pc_1715: die PIO-Treiber 5 und 6 übersetzen nicht.
+           'schnittstelle0178': lambda w: _schnittstelle(w, typen='01', pio='78'),
            'uc101': lambda w: _schnittstelle(w, uc1=True, typen='01', pio='5')}
 
 

@@ -61,6 +61,16 @@ als `bc_a5120` (25.09.1989); 1991/92 kamen eigene Anpassungen dazu. Es fehlen un
 Warmstart mit `@CCP.COM`. Die Einstellungen der `BIOP.MAC` stehen im Systemmenü.
 Bis Version 0.4.0 hieß die Variante irreführend `pc_1715_870330`; auf dem PC 1715 läuft sie nicht.
 
+## Variante `pc_1715` (CP/A für PC 1715)
+
+CP/A-Stand vom 24.05.1988 mit den RAM-Floppys RAF und EM256. Gegenüber dem Original geändert:
+
+- Bildschirmformat bei der Frage nach der Uhrzeit umschalten (ESC oder Zeitablauf), übernommen aus dem Stand vom 03.01.1989
+- RAF ohne Paritätsprüfung und mit schnellem Einrichten übersetzt wieder, übernommen aus `bc_a5120` (Fassung vom 14.01.1989)
+- Das Textfeld der Statuszeile ist immer 17 Zeichen lang, auch bei kürzerem Text, denn dort erscheinen auch die BIOS-Meldungen
+
+OSS, Umlaute und die PIO-Drucker 1152 und 1154 fehlen im Systemmenü, weil die Quellen dafür unvollständig sind.
+
 ## Variante `gide_a5120` (GIDE-CP/A für A5120 / K8924)
 
 CP/A von Klaus Wilfling (Stand 31.07.2025) mit **fest im BIOS eingebautem GIDE-Treiber** (bis 8 Laufwerke zu 8 MB, Plattenformat nach
@@ -396,7 +406,7 @@ Die extrahierten Dateien werden im Ordner `Disketten/<ImageName>/` abgelegt. Um 
 ./run_tests.sh              # rund eine halbe Minute
 ```
 
-Die Tests bauen jede Variante, starten die Disketten von A5120 und PC 1715 im Emulator [k1520emu](https://github.com/olliy78/k1520emu) (Nachbarordner `../a5120emu` oder `K1520_HOME`) und geben dort CP/A-Befehle ein. Wer an den CP/A-Quellen arbeitet, startet nur diesen Teil mit `./run_tests.sh boot`; `./run_tests.sh kombi` baut und startet die Systemoptionen des `bc_a5120` in allen Paarungen (rund vier Minuten). Mehr dazu in [tests/README.md](tests/README.md).
+Die Tests bauen jede Variante, starten die Disketten von A5120 und PC 1715 im Emulator [k1520emu](https://github.com/olliy78/k1520emu) (Nachbarordner `../a5120emu` oder `K1520_HOME`) und geben dort CP/A-Befehle ein. Wer an den CP/A-Quellen arbeitet, startet nur diesen Teil mit `./run_tests.sh boot`; `./run_tests.sh kombi` baut und startet die Systemoptionen aller Varianten in allen Paarungen (dauert, mit `-k pc_1715` nur für eine). Mehr dazu in [tests/README.md](tests/README.md).
 
 ### Installer bauen
 
