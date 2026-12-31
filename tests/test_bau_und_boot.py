@@ -37,6 +37,14 @@ def test_bau(gebaut, variante):
 
 
 @pytest.mark.bau
+@je_variante(['cpa_a5120'])
+def test_gemeinsame_quellen_ergeben_noch_bc_a5120(gebaut, variante):
+    """Die Aufteilung selbst ändert nichts.  Mit der ersten Korrektur am Kern fällt dieser Test weg."""
+    neu, alt = (gebaut(v)[0] / 'ergebnis' / '@os.com' for v in (variante, 'bc_a5120'))
+    assert neu.read_bytes() == alt.read_bytes()
+
+
+@pytest.mark.bau
 @je_variante(['bc_a5120'])
 def test_zweiter_bau_wird_uebersprungen_bis_sich_eine_quelle_aendert(gebaut, variante):
     projekt, _ = gebaut(variante)
@@ -144,7 +152,7 @@ def test_pc1715_wechselt_das_bildschirmformat(projekt, bab, babdyn, uhr, maschin
 
 #: Variante → Maschine und Diskettenformat des Emulators
 MASCHINEN = {'bc_a5120': ('a5120', 'cpa780'), 'bc_a5120_920615': ('a5120', 'cpa780'),
-             'gide_a5120': ('a5120', 'cpa780'), 'pc_1715': ('pc1715', 'cpa800')}
+             'gide_a5120': ('a5120', 'cpa780'), 'cpa_a5120': ('a5120', 'cpa780'), 'pc_1715': ('pc1715', 'cpa800')}
 
 
 @pytest.mark.boot

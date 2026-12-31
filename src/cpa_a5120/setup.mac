@@ -1,0 +1,225 @@
+;SETUP.MAC
+;=====================================================================
+; CP/A, gemeinsame Quellen: Einstellungen fuer A5120, A5130, K8924
+; Wird von BIOS.MAC (src/_cpa/kern) eingebunden. Nur equ's, Makros und
+; Kommentare, kein Code: M80 erlaubt in einer INCLUDE-Datei kein
+; weiteres INCLUDE.
+; Die Namen der Karten (K2526, K5122 ...) sind in BIOS.MAC vereinbart.
+;=====================================================================
+
+;------------------------------------------------------------
+;	Hardware
+;------------------------------------------------------------
+dev	equ	oem
+cpu	equ	k2526
+cpuclk	equ	25	;Takt der CPU; 25 bei 2,5Mhz; 40 bei 4,0Mhz
+fdc	equ	k5122
+crt	equ	k7024
+ramkb	equ	64	;RAM-Groesse in Kilobytes
+;			 Bildschirmpuffer am Ende!
+sysctc	equ	0ch	;System-CTC, Kanal 0
+
+;------------------------------------------------------------
+;	Bildschirmpuffer
+;------------------------------------------------------------
+bsanf2	equ	0f800h		;Anfang Bildschirmpuffer BAB2
+bsanf1	equ	bsanf2+400h	;Anfang Bildschirmpuffer BAB1
+crtbfl	aset	800h		;benoetigter Bildschirmpuffer im Haupt-RAM
+				;400h/800h, wenn Bildschirm nicht weggeschaltet
+				;0   , wenn Bildschirm nicht im Haupt-RAM,
+				;dann Makros 'crton', 'crtoff' definieren!
+; Bildschirmpuffer ein-/ausblenden, nur Reg. BC,HL; kein Stack!
+crton	MACRO
+	ENDM
+crtoff	MACRO
+	ENDM
+
+;------------------------------------------------------------
+;	RAM-Floppy (Laufwerk M:), hoechstens eine
+;------------------------------------------------------------
+oss	equ	1	;=0, wenn keine OSS-Karte vorhanden
+;			 =1, wenn evtl. OSS-Karte vorhanden
+ossadr	equ	4000h	;Anfangsadr. OSS-Karte (>=4000h!)
+ossade	equ	0f7ffh	;Endeadr. OSS-Karte
+;			 Die letzten 2K werden nicht benutzt,
+;			 da der Bildschirmaufbau sonst ge-
+;			 stoert sein kann. Damit ist die
+;			 RAM-Floppy nur 46K gross.
+;			 Wenn dies nicht stoert, kann "ossade"
+;			 auf 0ffffh gesetzt werden.
+em256	equ	0	;=0 ,wenn keine 16-Bit-Erweiterung
+						;=1 ,wenn 16-Bit-Erweiterung vorhanden
+em256adr equ	4000h	;256k-RAM wird vom U880 unter Adr.
+			;4000..07FFFH angesprochen
+			;!! 0 nicht moeglich wegen Konflikt mit Kaltstart
+modadr	equ	0a8h	;Moduladresse der em256
+mkd256	equ	0	; =0, ohne RAM-Floppy
+							; =1, mit
+raf	equ	0 ;=0 ,wenn keine RAF-Karte
+					;=1 ,wenn RAF-Karte(n) vorhanden
+raf_d	equ	88h	;Basis-E/A-Adr fuer RAF-Karte(n)
+raf_nb	equ	4	;1..4, zu testende Karten ab 'raf_d'
+rafpar	equ	1	;=0, wenn ohne Parity-Kontrolle
+			;=1, wenn mit Parity-Kontrolle
+			;    und nichtzerstoerender Formatierung
+			;=2, wenn mit Parity-Kontrolle
+			;    und zerstoerender Formatierung (schneller)
+rna	equ	0 ;=0 ,wenn keine NANOS-RAF-Karte
+					;=1 ,wenn mindestens eine NANOS-RAF-Karte da
+rna_nb	equ	1		;0..4, Zahl der vorhandenen NANOS-RAF-Karten
+rna_d1	equ	0c0h	;Basis-E/A-Adr fuer NANOS-RAF-Karte 1, 8 E/A-Adr. ben.
+rna_d2	equ	0c8h	;Basis-E/A-Adr fuer NANOS-RAF-Karte 2, 8 E/A-Adr. ben.
+rna_d3	equ	0d0h	;Basis-E/A-Adr fuer NANOS-RAF-Karte 3, 8 E/A-Adr. ben.
+rna_d4	equ	0d8h	;Basis-E/A-Adr fuer NANOS-RAF-Karte 4, 8 E/A-Adr. ben.
+rna_w	equ	0f700h	;Window-Bereich (256 Bytes auf 256er Grenze)
+
+;------------------------------------------------------------
+;	Kaltstart und Warmstart
+;------------------------------------------------------------
+ IF1
+coldcm	MACRO
+kltbef: db	'DIR *.COM',0 ;;'DIR.COM'	;;0 bis 127 Zeichen
+							;;z.B. auch 'SUBM AUTOEXEC' analog IBM XT
+	ds	kltbef+127-$,0	;;Rest fuer Patch kltbef freih.
+				;;dadurch spaeter ohne Neuuebers. aenderbar
+	ENDM
+ ENDIF
+cldcmx	equ	0		;=0, wenn Kommando nur bei Kaltstart
+				;    nach Einschalten auszufuehren
+				;=1, wenn Kommando auch bei RESET
+				;    auszufuehren
+wbootv	equ	0
+;		=0:	CCP-Kopie im BIOS (2K grosser Puffer)
+;		=1:	keine CCP-Kopie, Warmstart=Kaltstart
+;			(Kaltstart-Kommando sollte leer sein!)
+;		=2:	keine CCP-Kopie, CCP aus File '@os.com'
+;		=3:	CCP-Kopie in RAM-Floppy (RAM-Floppy
+;			dann um 2K kleiner),
+;			wenn keine RAM-Floppy vorhanden
+;			(siehe "Hauptspeicher"), so wie wbootv=1
+;		=4:	keine CCP-Kopie, CCP aus File '@ccp.com'
+;			selbstversch. vor BDOS o. Treiber geladen
+
+;------------------------------------------------------------
+;	Funktionen
+;------------------------------------------------------------
+monitor equ	0	;=1: mit  BIOS-Monitor
+;			 =0: ohne
+stpvar	equ	1	;=1: mit Unterstuetzung STOP-Funktion
+			;=0: ohne,
+			;    es werden auch alle Drucker-Sondert. ign.
+mprot	equ	0	;=1: mit Speicherschutz
+;			 =0: ohne
+cpastz	equ	0	;Statuszeile hardware-maessig nicht moeglich
+stzfrm	equ	05h	;Format der Statuszeile, folgende Formen:
+			;05h:	      invers, normale Helligkeit
+			;07h:	      invers, andere  Helligkeit
+			;04h:	nicht invers, normale Helligkeit
+			;06h:	nicht invers, andere  Helligkeit
+errvar	equ	1	;=1: mit BIOS-Fehlermeludngen
+			;=0: ohne
+uhrvar	equ	0	;=1: mit BCD-Uhr (Platz siehe "bcduhr")
+;			 =0: ohne
+datvar	equ	0	;=1 mit, =0 ohne Verwaltung des Datums
+iobvar	equ	1	;=1: mit IOBYTE-Unterstuetzung
+			;=0: ohne (wie IOBYTE=00h)
+
+;------------------------------------------------------------
+;	Drucker und Kopplung (Format PSCBT siehe BIOS.MAC)
+;------------------------------------------------------------
+iobtty equ      01811   ;ohne P. ;  1 Stbit; 8 Bit 9600; DTR ueb.Kanal A
+ttydat equ      50h     ; V.24 - Ausgang
+ttysta equ      51h
+ttycts equ      0ch
+ttyctr equ      0ch
+ioblpt	equ	11710	;ung. P.;1 Stbit;7 Bit;9600;DC1/3 (z.B. SD1152,K63xx)
+lptdat	equ	5eh	;IFSS Normalausgang
+lptsta	equ	5fh
+lptcts	equ	58h
+lptctr	equ	58h
+iobuc1	equ	01811	;ohne P.;1 Stbit;8 Bit;9600;DTR
+uc1dat	equ	50h	;am V.24-Ausgang
+uc1sta	equ	51h
+uc1cts	equ	0ch
+uc1ctr	equ	0ch
+uc1bfl	equ	20		;Laenge des UC1:-Puffers
+				;muss z.B. 2k Bildschirmrollen abfangen!
+				;d.h. >=20 bei 9600 bd
+l2bahn	equ	0		;>0: Position fuer 2. Bahn (i.a. 138)
+				;=0: keine 2. Bahn unterst.
+
+;------------------------------------------------------------
+;	Disketten und Festplatte (Format DSZTT siehe BIOS.MAC)
+;------------------------------------------------------------
+@write	equ	1	;bei <>0 auch Schreiben auf Disketten unterst.
+diskA	equ	11580
+diskB	equ	10540
+diskC	equ	10580
+diskD	equ	0
+format	equ	1	;=1 mit, =0 ohne Routinen fuer autom. Formaterkennung
+@fsys	equ	0	;=1 mit, =0 ohne Systemspuren fuer Standardformat
+dbufsz	equ	10		;2**dbufsz = Pufferlaenge
+hdsk	equ	0	;=1, wenn HardDisk zu unterstuetzen
+
+;------------------------------------------------------------
+;	Tastatur
+;------------------------------------------------------------
+kbdpci	equ	06h	;Zeichen-Eingabe
+kbdpcs	equ	01h	;Eingabe-Status
+kbdp3o	equ	03h	;Lampen ausser Selector
+kbdp5o	equ	05h	;LED Selector
+kbdpin	equ	0	;=0: kein CTC-Kanal als Tastatur-Interrupt
+kbdbci	equ	42h	;;Zeichen-Eingabe
+kbdbcs	equ	41h	;;Status
+kbdb3o	equ	43h	;;Lampen
+kbdsct	equ	58h	;CTC		Takt von K8025-CTC Kanal 0
+kbdsci	equ	5ch	;Zeichen E/A	2.  Stecker von unten
+kbdscs	equ	5dh	;Status
+kbds2t	equ	59h	;CTC		Takt von K8025-CTC Kanal 1 (Umbau)
+kbds2i	equ	52h	;Zeichen E/A	2. Stecker von oben
+kbds2s	equ	53h	;Status
+kbds3t	equ	5ah	;CTC		Takt von K8025-CTC Kanal 2 (Umbau)
+kbds3i	equ	52h	;Zeichen E/A	2. Stecker von oben
+kbds3s	equ	53h	;Status
+kbds4t	equ	0ch	;CTC		Takt von CPU (so K8025 ausgeliefert)
+kbds4i	equ	52h	;Zeichen E/A	2. Stecker von oben
+kbds4s	equ	53h	;Status
+kbds5t	equ	4ah	;CTC
+kbds5i	equ	4eh	;Zeichen E/A
+kbds5s	equ	4fh	;Status
+kbdotp	equ	0 ;Typ der Tast. die keinen Typcode liefert:
+;			=0 fuer K7606
+;			=1 fuer K7604
+;			=2 fuer DEG-Spezialtastatur am IIR
+;			=3 fuer K7633 an AUP 062-8531
+typc3s	equ	010h	;Sondertastatur IH Mittweida (modif. K7634)
+typc34	equ	0a0h	;K7634 ausser K7634.54
+typ80	equ	36	;K7636-Familie
+typc37	equ	080h	;K7637
+kbdbl	equ	20; 47	;1..47, Zahl zu puffernder Zeichen
+			;Weniger als 47 laesst auch bei Arbeit
+			;mit Statuszeile am Speicherende Bytes
+			;als BIOS-Patch-Bereich frei.
+costu	equ	0; 20	;>=0
+			;bei =0 werden Verw.routinen eingespart
+			;bei >0 Mindestlnge fuer Nutzer-Strdef.
+			;    Tab. liegt direkt vor Int.vektoren
+			;    und ist evtl. groesser!
+
+;------------------------------------------------------------
+;	Bildschirm
+;------------------------------------------------------------
+bsinic	equ	84h	;Steuerzeichen fuer Bildschirmzustand
+;			 nach dem Loeschen des Bildschirms
+;			 bei Kaltstart
+;			 z.B. auf 86h fuer andere Helligkeit
+escpc	equ	1	;=1 fuer Unterstuetzung 1b 5e xx und 1b 5f xx
+			;=0 fuer fehlende Unterstuetzung
+inslin	equ	1	;=1, wenn InsLine und DelLine zu unterstuetzen
+			;=0 sonst
+adm3a	equ	0	;=1, wenn auch Unterst. einiger ADM3A-St.zeich.
+;			 =0, wenn nur SCP-Steuerz.
+umlaut	equ	1; 0	;=1 mit Umcodierungsmoeglichkeit
+			;=0 ohne	-"-
+zsuml	equ	1; 0	;Belegegung durch Koll. Geiler, IH Mittweida
+zsibm	equ	0; 1	;Belegung fuer ersatzweisen IBM-Zeichensatz

@@ -33,7 +33,8 @@ def skript(pfad, text):
 def test_varianten_und_hauptquellen(builder):
     assert [v for v, _ in builder.get_available_variants()] == VARIANTEN
     assert {v: builder.detect_main_source(v) for v in VARIANTEN} == {
-        'bc_a5120': 'bios', 'gide_a5120': 'bios', 'pc_1715': 'biop', 'bc_a5120_920615': 'biop'}
+        'bc_a5120': 'bios', 'gide_a5120': 'bios', 'pc_1715': 'biop', 'bc_a5120_920615': 'biop',
+        'cpa_a5120': 'bios'}
     assert builder.get_variant({'CONFIG_VARIANT_pc_1715': 'y', 'CONFIG_VARIANT_x': None}) == 'pc_1715'
 
 
@@ -73,6 +74,18 @@ def test_git_liefert_alle_quellen_mit_crlf():
                             input='\0'.join(dateien), capture_output=True, text=True).stdout.split('\0')
     assert len(dateien) > 100
     assert not [d for d, wert in zip(felder[::3], felder[2::3]) if wert != 'crlf']
+
+
+def test_gemeinsame_quellen_sind_keine_variante(builder):
+    namen = [n for n, _ in builder.get_available_variants()]
+    assert 'cpa_a5120' in namen and '_cpa' not in namen
+
+
+def test_gleicher_name_in_zwei_ordnern_der_gemeinsamen_quellen(builder, projekt):
+    """In build/ liegen alle Dateien in einem Ordner, eine würde die andere überschreiben."""
+    (projekt / 'src' / '_cpa' / 'floppy' / 'bioscrt.mac').write_text('x')
+    with pytest.raises(RuntimeError, match='bioscrt.mac gibt es zweimal'):
+        builder.build('os', {'CONFIG_VARIANT_cpa_a5120': 'y'})
 
 
 def test_ladeadresse_aus_der_ausgabe():

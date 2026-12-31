@@ -81,6 +81,13 @@ class CPABuilder:
     # Varianten, deren Kconfig.system hauptsaechlich eine ANDERE Datei patcht (GIDE-CP/A:
     # die Einstellungen stehen in setup.mac, assembliert wird bios.mac, das setup.mac einbindet).
     MAIN_SOURCE_OVERRIDE = {'gide_a5120': 'bios'}
+    # Gemeinsame Quellen aller Rechner.  Varianten cpa_<rechner> bestehen nur aus ihrer setup.mac
+    # und dem, was sonst kein Rechner braucht; alles andere kommt aus den Unterordnern von
+    # BASIS_DIR.  Ordner mit _ am Anfang sind keine Variante.  Siehe doc/gemeinsame_quellen.md.
+    BASIS_DIR = os.path.join('src', '_cpa')
+    BASIS_VARIANTE = 'cpa_'
+    # Zusatzdateien fuer die Diskette aus additions/<andere Variante>
+    ADDITIONS_WIE = {'cpa_a5120': 'bc_a5120'}
     # Unterordner src/<variante>/urlader/: Lade-ROM (EPROM) der Variante, wird als build/<name>.bin gebaut.
     URLADER_SUBDIR = 'urlader'
     # Quellen von CPABAS, CCP und BDOS je Variante (rekonstruiert, siehe
@@ -92,6 +99,9 @@ class CPABuilder:
         'bc_a5120': {'cpabas': os.path.join(REKO_DIR, 'cpbas51.mac'),
                      'ccp': os.path.join(REKO_DIR, 'ccp89.mac'),
                      'bdos': os.path.join(REKO_DIR, 'bdos88.mac')},
+        'cpa_a5120': {'cpabas': os.path.join(REKO_DIR, 'cpbas51.mac'),
+                      'ccp': os.path.join(REKO_DIR, 'ccp89.mac'),
+                      'bdos': os.path.join(REKO_DIR, 'bdos88.mac')},
         'gide_a5120': {'cpabas': os.path.join('src', 'gide_a5120', 'cpabas.mac'),
                        'ccp': os.path.join(REKO_DIR, 'ccp89.mac'),
                        'bdos': os.path.join(REKO_DIR, 'bdos88.mac')},
@@ -260,7 +270,7 @@ class CPABuilder:
             return variants
         for name in sorted(os.listdir(src_dir)):
             path = os.path.join(src_dir, name)
-            if os.path.isdir(path):
+            if os.path.isdir(path) and not name.startswith('_'):
                 about = ''
                 about_path = os.path.join(path, 'about.txt')
                 if os.path.isfile(about_path):
@@ -281,6 +291,8 @@ class CPABuilder:
         """
         if variant in self.MAIN_SOURCE_OVERRIDE:
             return self.MAIN_SOURCE_OVERRIDE[variant]
+        if variant.startswith(self.BASIS_VARIANTE):
+            return 'bios'
         # Methode 1: Kconfig.system parsen und häufigste source=-Datei suchen
         kconfig_path = os.path.join(
             self.project_dir, 'config', variant, 'Kconfig.system'
@@ -326,6 +338,10 @@ class CPABuilder:
             'build_dir': self.BUILD_DIR,
             'src_dir': os.path.join('src', variant),
             'src_common': 'src',
+            # Unterordner der gemeinsamen Quellen, leer bei eigenstaendigen Varianten
+            'src_basis': ([os.path.relpath(p, self.project_dir) for p in
+                           sorted(glob.glob(os.path.join(self._abs(self.BASIS_DIR), '*', '')))]
+                          if variant.startswith(self.BASIS_VARIANTE) else []),
             'prebuilt_dir': os.path.join('prebuilt', variant),
             'config_dir': os.path.join('config', variant),
             'additions_dir': self.ADDITIONS_DIR,
@@ -480,6 +496,7 @@ class CPABuilder:
             os.path.join(self._abs(paths['prebuilt_dir']), '*.erl'),
             os.path.join(self._abs(paths['prebuilt_dir']), '*.ERL'),
         ]
+        source_patterns += [os.path.join(self._abs(p), '*.mac') for p in paths['src_basis']]
         source_patterns += [self._abs(src) for src in paths['module_sources'].values()]
         for pattern in source_patterns:
             for src_file in glob.glob(pattern):
@@ -536,6 +553,7 @@ class CPABuilder:
         self.log("[STEP 1] Kopiere .mac-Dateien nach build/")
         for mac in glob.glob(os.path.join(self._abs(paths['src_common']), '*.mac')):
             shutil.copy2(mac, build_abs)
+        self._kopiere_basis(paths['src_basis'], build_abs)
         for mac in glob.glob(os.path.join(self._abs(paths['src_dir']), '*.mac')):
             shutil.copy2(mac, build_abs)
         # Auch .MAC (Großbuchstaben) kopieren und in Kleinbuchstaben umbenennen
@@ -636,6 +654,17 @@ class CPABuilder:
 
         self.log("[FERTIG] @OS.COM wurde erfolgreich erzeugt.")
         self.build_urlader(variant)
+
+    def _kopiere_basis(self, ordner, build_abs):
+        """Gemeinsame Quellen flach nach build/ kopieren: M80 kennt keine Unterordner."""
+        herkunft = {}
+        for quelle in ordner:
+            for mac in sorted(glob.glob(os.path.join(self._abs(quelle), '*.mac'))):
+                name = os.path.basename(mac)
+                if name in herkunft:
+                    raise RuntimeError(f"{name} gibt es zweimal: in {herkunft[name]} und {quelle}")
+                herkunft[name] = quelle
+                shutil.copy2(mac, build_abs)
 
     def _build_modules(self, sources, build_abs):
         """CPABAS, CCP und BDOS aus den Quellen zu build/<modul>.erl assemblieren.
@@ -768,7 +797,8 @@ class CPABuilder:
         additions/<variante>/ und additions/.  Bei gleichem Namen gilt die Datei der Variante.
         """
         dateien = {'@OS.COM': os.path.join(self.BUILD_DIR, '@os.com')}
-        for ordner in (os.path.join(self.ADDITIONS_DIR, variant), self.ADDITIONS_DIR):
+        for ordner in (os.path.join(self.ADDITIONS_DIR, self.ADDITIONS_WIE.get(variant, variant)),
+                       self.ADDITIONS_DIR):
             if not os.path.isdir(self._abs(ordner)):
                 continue
             for fname in sorted(os.listdir(self._abs(ordner))):

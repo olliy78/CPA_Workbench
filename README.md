@@ -80,6 +80,11 @@ Heiko Poppe), RTC 72421 der GUN-Karte, Farb-BWS (Heiko Poppe) oder K7024. Im Sys
 (Quelle `src/gide_a5120/urlader/`). Das System schreibt `SYSWRCPA.COM` in die Systemspuren des ersten GIDE-Laufwerks; die Werkzeuge liegen
 in `additions/gide_a5120/`. Der Bau ist bitgleich zu den Originaldateien (`@os.com`, `k2526ul4.bin`).
 
+## Variante `cpa_a5120` (gemeinsame Quellen)
+
+Beginn eines gemeinsamen Quellbaums für A5120, PC 1715, K8915 und PRG 710/710-1. Zurzeit gibt es nur den A5120, und das Ergebnis ist
+bitgleich zu `bc_a5120`. Aufbau, Reihenfolge und bekannte Fehler: [doc/gemeinsame_quellen.md](doc/gemeinsame_quellen.md).
+
 ## Installationsanleitung
 
 Der Installer richtet alles ein, was die Workbench braucht: ein eigenes Python mit Qt, Greaseweazle für echte Laufwerke und SCP-Images, die CP/A-Quellen und die Build-Werkzeuge. Am System ändert er nichts, Administratorrechte sind nicht nötig. Er lädt einmalig rund 200 MB; die Installation belegt etwa 400 MB. Im laufenden Betrieb lädt die Workbench nichts nach.
@@ -141,6 +146,7 @@ CPA_Workbench/
 ├── diskdefs              – CP/M-Dateisystem-Definitionen (cpmtools-Format)
 ├── cpaFormates.cfg       – Physikalische Diskettengeometrien (Greaseweazle-Format)
 ├── src/                  – Quelltexte für BIOS, Makros und Systemteile
+│   ├── _cpa/             – gemeinsame Quellen aller Rechner (keine Variante)
 │   └── <systemvariante>/ – z.B. bc_a5120/ oder pc_1715/
 ├── prebuilt/             – Vorgefertigte Systemteile (BDOS.ERL, CCP.ERL, bootsec.bin …)
 │   └── <systemvariante>/

@@ -13,7 +13,7 @@ from conftest import PROJEKT
 from cpa_kconfig_parser import KconfigChoice, KconfigMenu, parse_kconfig
 from cpa_regeln import optionen, pruefe
 
-VARIANTEN = ['bc_a5120', 'bc_a5120_920615', 'gide_a5120', 'pc_1715']
+VARIANTEN = ['bc_a5120', 'bc_a5120_920615', 'cpa_a5120', 'gide_a5120', 'pc_1715']
 
 PORTS = {'V24': ('50h', '51h', '0ch', '0ch'), 'IFSS': ('5eh', '5fh', '58h', '58h'),
          'IFSS2': ('52h', '53h', '0ch', '0ch'), 'PIO': ('54h', '56h', '0', '0'),
