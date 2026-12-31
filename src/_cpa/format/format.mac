@@ -1,0 +1,2029 @@
+	TITLE	'FORMAT - Disketten formatieren unter CP/A'
+	.Z80
+;*********************************************************************
+; FORMAT.COM fuer CP/A: ein Quelltext fuer alle Rechner
+; Gebaut von tools/cpa_builder.py zusammen mit dem System. Der Rechner
+; steht in FMTRECH.MAC (rechner equ ...), der Bootsektor in FMTBOOT.MAC;
+; beide Dateien erzeugt der Bau.
+;
+; Ablauf: Laufwerk und Format erfragen, das System in den Speicher
+; holen, dann je Spur: Rohdaten samt Inhalt aufbauen, im Stueck
+; schreiben, Byte fuer Byte zuruecklesen. Bootsektor, Verzeichnis und
+; @OS.COM werden gleich beim Formatieren mitgeschrieben, das BDOS ist
+; daran nicht beteiligt. So klappt es auch mit einem Laufwerk, dessen
+; Typ im BIOS falsch eingetragen ist.
+;
+; Der Laufwerkstyp kommt aus dem Laufwerksblock des BIOS (DPB) oder vom
+; Anwender. Ausprobiert wird nichts.
+;
+; Dateien: FORMAT.MAC	Dialog, Spuraufbau, System
+;	   FMTTAB.MAC	Formate
+;	   FMTFLO.MAC	Laufwerk: Anwahl, Kopfbewegung, Schreiben, Pruefen
+;*********************************************************************
+a5120	equ	1
+pc1715	equ	2
+k8915	equ	3
+prg710	equ	4
+	include	FMTRECH
+
+bdos	equ	5
+cpmext	equ	4eh		;Zeiger auf die Erweiterungen des BIOS
+kenofs	equ	3fh		;Kennung des Systems im BIOS (BIOSKENN.MAC),
+kenfar	equ	9		;bei der Farbkarte um so viel dahinter
+dskofs	equ	80h+1600h	;BIOS in @OS.COM: Vorlader, CCP und BDOS davor
+
+; Zusatzteil des DPB (BIOSDPBM.MAC)
+dpbflg	equ	15
+dpbdnr	equ	21
+dpbptr	equ	22
+dpbsti	equ	23
+dpbtyp	equ	24
+
+; Hoechstlaenge des Systems in Byte
+ IF (rechner eq k8915) or (rechner eq prg710)
+sysmax	equ	20*1024-80h	;Spur 0 bis 3
+ ELSE
+sysmax	equ	26*1024
+ ENDIF
+
+; Klassen von Laufwerken = Bits in der Formattabelle
+kl40s	equ	1		;40 Spuren, einseitig
+kl40d	equ	2		;40 Spuren, doppelseitig
+kl80s	equ	4		;80 Spuren, einseitig
+kl80d	equ	8		;80 Spuren, doppelseitig
+
+; Spuraufbau (MFM), Laengen in Byte
+vorn	equ	80+12+4+50	;Luecke, Synchronbytes, Indexmarke, Luecke
+sekkpf	equ	60		;im Sektor: Bytes vor den Daten
+skid	equ	15		;	    Kennfeld (FE)
+skdat	equ	59		;	    Datenmarke (FB)
+sekrah	equ	sekkpf+2	;	    alles ausser Daten und Luecke 3
+hinten	equ	1100		;Luecke am Ende, reicht fuer 15 % zu langsam
+
+	.PHASE	100H
+start:	jp	anfang
+	db	13,'CP/A-FORMAT',26
+
+;=====================================================================
+;	Dialog
+;=====================================================================
+anfang:	ld	sp,stapel
+	ld	de,tkopf
+	call	druck
+	call	system			;richtiges System, richtiger Rechner?
+	ld	c,25
+	call	bdos
+	ld	(aktlw),a
+neu:	ld	sp,stapel
+	call	laufw
+	call	typ
+	call	startf
+neufmt:	call	formwa
+	ld	a,(boot)
+	or	a
+	call	nz,holsys		;System in den Speicher
+	call	inhalt			;Bootsektor, Verzeichnis, Datei verteilen
+noch:	ld	de,teinl
+	call	druck
+	call	lwnam
+	ld	de,teinl2
+	call	druck
+	call	zeile
+	call	lwfrei
+	call	formt
+	push	af
+	call	lwab
+	pop	af
+	or	a
+	jr	nz,noch1
+	ld	de,tfert
+	call	druck
+	jr	noch2
+noch1:	ld	de,tabbr
+	call	druck
+noch2:	ld	de,tnoch
+	call	janein
+	jr	z,noch
+	ld	de,tander
+	call	janein
+	jr	z,neu
+ende:	ld	a,(ziel)
+	or	a
+	jr	nz,ende1
+	ld	de,tsysd		;in A: liegt jetzt eine andere Diskette
+	call	druck
+	call	zeile
+ende1:	rst	0
+
+; Laeuft das Programm unter CP/A und auf dem Rechner, fuer den es gebaut ist?
+;---------------------------------------------------------------------
+system:	ld	hl,(1)
+	ld	de,33h-3
+	add	hl,de
+	ld	de,tcpa
+	ld	b,3
+syst1:	ld	a,(de)
+	cp	(hl)
+	jr	nz,systf
+	inc	hl
+	inc	de
+	djnz	syst1
+	ld	c,(hl)			;'B' oder 'P'
+	call	kenng
+	jr	z,syst2
+; aelteres System ohne Kennung: nur A5120 und PC 1715 moeglich
+ IF (rechner eq a5120) or (rechner eq pc1715)
+	ld	a,c
+ IF rechner eq a5120
+	cp	'B'
+ ELSE
+	cp	'P'
+ ENDIF
+	ret	z
+ ENDIF
+	jr	systf
+syst2:	ld	a,(ix+2)
+	cp	rechner
+	ret	z
+systf:	ld	de,tfalsch
+	call	druck
+	rst	0
+tcpa:	db	'CPA'
+
+; IX auf die Kennung des laufenden Systems, Z: vorhanden
+kenng:	ld	ix,(1)
+	ld	de,kenofs-3
+	add	ix,de
+; IX steht auf der moeglichen Stelle
+kennz:	call	kennz1
+	ret	z
+	ld	de,kenfar
+	add	ix,de
+kennz1:	ld	a,(ix+0)
+	cp	'I'
+	ret	nz
+	ld	a,(ix+1)
+	cp	'D'
+	ret
+
+; Laufwerk
+;---------------------------------------------------------------------
+laufw:	ld	de,tlaufw
+	call	druck
+	call	zeile
+	cp	'A'
+	jr	c,laufw
+	cp	'P'+1
+	jr	nc,laufw
+	sub	'A'
+	ld	(ziel),a
+	ld	c,a
+	call	seldsk
+	push	hl
+	ld	a,(aktlw)		;Das BDOS weiss von der Anwahl nichts: zurueck,
+	ld	c,a			;sonst liest es das System vom Ziellaufwerk
+	call	seldsk
+	pop	hl
+	ld	a,h
+	or	l
+	jr	z,laufwf
+	ld	de,10
+	add	hl,de
+	ld	e,(hl)
+	inc	hl
+	ld	d,(hl)
+	push	de
+	pop	ix
+	bit	7,(ix+dpbflg)		;RAM-Floppy, Festplatte?
+	jr	nz,laufwf
+	ld	a,(ix+dpbdnr)
+	cp	4
+	jr	nc,laufwf
+	ld	(phylw),a
+	ld	a,(ix+dpbsti)
+	ld	(sti),a
+	ld	a,(ix+dpbtyp)
+	ld	(btyp),a
+	bit	4,a
+	ret	nz
+	ld	de,t8zoll
+	jr	laufwt
+laufwf:	ld	de,tkeinl
+laufwt:	call	druck
+	jr	laufw
+
+seldsk:	ld	e,1			;kein Zugriff auf die Diskette
+	ld	hl,(1)
+	ld	l,1bh
+	jp	(hl)
+
+; Laufwerkstyp: aus dem BIOS oder vom Anwender
+;---------------------------------------------------------------------
+typ:	ld	de,ttyp
+	call	druck
+	ld	a,(btyp)
+	ld	b,0			;80 Spuren in Bit 1, zwei Seiten in Bit 0
+	bit	5,a
+	jr	z,typ1
+	set	1,b
+typ1:	bit	0,a
+	jr	z,typ2
+	set	0,b
+typ2:	ld	a,b
+	ld	(lwtyp),a
+	ld	(bilwt),a
+	call	typnam
+	ld	de,ttypok
+	call	druck
+	call	zeile
+	cp	'A'
+	jr	nz,typ5
+typ3:	ld	de,ttypw
+	call	druck
+	call	zeile
+	sub	'1'
+	cp	4
+	jr	nc,typ3
+	ld	(lwtyp),a
+	ld	hl,bilwt
+	cp	(hl)
+	jr	z,typ5
+	ld	a,130			;unbekanntes Laufwerk: 13 ms je Schritt
+	ld	(sti),a
+	ld	de,ttypan
+	call	druck
+typ5:	xor	a
+	ld	(dopp),a
+	ld	a,(lwtyp)
+klset:	ld	b,a			;Klasse = 1 shl Typ
+	inc	b
+	ld	a,80h
+klset1:	rlca
+	djnz	klset1
+	ld	(klasse),a
+	ret
+
+; Laufwerkstyp A (0..3) anzeigen
+typnam:	push	af
+	ld	de,t40
+	bit	1,a
+	jr	z,typn1
+	ld	de,t80
+typn1:	call	druck
+	pop	af
+	ld	de,tss
+	bit	0,a
+	jr	z,typn2
+	ld	de,tds
+typn2:	jp	druck
+
+; Startdiskette?
+;---------------------------------------------------------------------
+startf:	xor	a
+	ld	(boot),a
+	ld	hl,fmttab		;gibt es fuer diese Klasse eine?
+stf1:	ld	a,(hl)
+	or	a
+	ret	z
+	ld	c,a
+	inc	hl
+	ld	b,(hl)
+	ld	a,(klasse)
+	and	c
+	jr	z,stf2
+	bit	fbboot,b
+	jr	nz,stf3
+stf2:	call	fnext
+	jr	stf1
+stf3:	ld	de,tstart
+	call	janein
+	ret	nz
+	ld	a,1
+	ld	(boot),a
+	jp	syswahl
+
+; HL zeigt in einen Eintrag (Byte 1): auf den naechsten stellen
+fnext:	ld	a,'$'
+	ld	bc,0
+	cpir
+	ret
+
+; Format waehlen
+;---------------------------------------------------------------------
+formwa:	ld	de,tform
+	call	druck
+	ld	a,(lwtyp)
+	ld	c,a
+	ld	a,(dopp)		;40-Spur-Diskette im 80-Spur-Laufwerk?
+	or	a
+	ld	a,c
+	jr	z,fw1
+	res	1,a
+fw1:	call	klset
+	ld	hl,fmttab
+	ld	b,0			;Nummer
+fw2:	call	passt
+	jr	c,fw4			;Ende der Tabelle
+	jr	nz,fw3
+	inc	b
+	push	hl
+	push	bc
+	ld	de,tzwei
+	call	druck
+	pop	bc
+	push	bc
+	call	fziff
+	call	zeich
+	ld	de,tglei
+	call	druck
+	pop	bc
+	pop	hl
+	push	hl
+	push	bc
+	ld	de,ftext
+	add	hl,de
+	ex	de,hl
+	call	druck
+	call	crlf
+	pop	bc
+	pop	hl
+fw3:	push	bc
+	inc	hl
+	call	fnext
+	pop	bc
+	jr	fw2
+fw4:	ld	a,b
+	ld	(fanz),a
+	ld	a,(boot)		;40-Spur-Disketten: nicht zum Starten
+	ld	hl,lwtyp
+	bit	1,(hl)
+	jr	z,fw5
+	or	a
+	jr	nz,fw5
+	ld	de,tdopp
+	ld	a,(dopp)
+	or	a
+	jr	z,fw4a
+	ld	de,teinf
+fw4a:	call	druck
+fw5:	ld	de,twahl
+	call	druck
+	call	zeile
+	cp	13			;ENTER = 1
+	jr	nz,fw6
+	ld	a,'1'
+fw6:	cp	'W'
+	jr	nz,fw7
+	ld	a,(lwtyp)
+	bit	1,a
+	jr	z,fw7
+	ld	a,(boot)
+	or	a
+	jr	nz,fw7
+	ld	a,(dopp)
+	xor	1
+	ld	(dopp),a
+	jp	formwa
+fw7:	call	ziffw			;Zeichen -> Nummer
+	or	a
+	jr	z,fw5
+	ld	c,a
+	ld	a,(fanz)
+	cp	c
+	jr	c,fw5
+	ld	hl,fmttab
+fw8:	call	passt
+	jr	nz,fw9
+	dec	c
+	jr	z,fw10
+fw9:	push	bc
+	inc	hl
+	call	fnext
+	pop	bc
+	jr	fw8
+fw10:	ld	de,fmt			;Angaben kopieren
+	ld	bc,ftext
+	ldir
+	ld	a,(klasse)
+	ld	c,40
+	and	kl80s or kl80d
+	jr	z,fw11
+	ld	c,80
+fw11:	ld	a,c
+	ld	(zylz),a
+	ld	c,1
+	ld	a,(klasse)
+	and	kl40d or kl80d
+	jr	z,fw12
+	ld	c,2
+fw12:	ld	a,c
+	ld	(seitz),a
+	ret
+
+; Passt der Eintrag HL? CY: Tabellenende, Z: ja
+passt:	ld	a,(hl)
+	or	a
+	scf
+	ret	z
+	ld	d,a
+	ld	a,(klasse)
+	and	d
+	jr	z,passn
+	ld	a,(boot)
+	or	a
+	jr	z,passj
+	inc	hl
+	bit	fbboot,(hl)
+	dec	hl
+	jr	z,passn
+passj:	xor	a			;Z, kein CY
+	ret
+passn:	or	1			;NZ, kein CY
+	ret
+
+; Nummer B -> Zeichen (1..9, A, B ...) und zurueck
+fziff:	ld	a,b
+	add	a,'0'
+	cp	'9'+1
+	ret	c
+	add	a,7
+	ret
+ziffw:	sub	'0'
+	jr	c,ziffw0
+	cp	10
+	ret	c
+	sub	7
+	cp	10
+	ret	nc
+ziffw0:	xor	a
+	ret
+
+;=====================================================================
+;	System auswaehlen und laden
+;=====================================================================
+; Angeboten werden @OS*.COM und OS*.COM auf dem aktuellen Laufwerk, die
+; fuer diesen Rechner gebaut sind. Das laufende System erkennt man an der
+; Kennung: BIOS und Datei tragen dieselbe Zahl.
+syswahl:
+	ld	a,(aktlw)
+	ld	e,a
+	ld	c,14
+	call	bdos
+	xor	a
+	ld	(sysz),a
+	ld	(syslfd),a
+	ld	hl,sysliste
+	ld	(syszgr),hl
+	ld	de,fmask1
+	call	sammle
+	ld	de,fmask2
+	call	sammle
+	ld	a,(sysz)
+	or	a
+	jp	z,sysnam		;keine gefunden: Namen erfragen
+	ld	de,tsyst
+	call	druck
+	ld	hl,sysliste
+	ld	b,0
+sysw1:	inc	b
+	push	bc
+	push	hl
+	ld	de,tzwei
+	call	druck
+	pop	hl
+	pop	bc
+	push	bc
+	push	hl
+	ld	a,b
+	add	a,'0'
+	call	zeich
+	ld	de,tglei
+	call	druck
+	pop	hl
+	push	hl
+	call	namaus
+	pop	hl
+	pop	bc
+	push	bc
+	push	hl
+	ld	a,(syslfd)
+	cp	b
+	ld	de,tlauf
+	call	z,druck
+	call	crlf
+	pop	hl
+	ld	de,11
+	add	hl,de
+	pop	bc
+	ld	a,(sysz)
+	cp	b
+	jr	nz,sysw1
+	ld	a,(syslfd)
+	or	a
+	jr	nz,sysw2
+	ld	de,tnlauf
+	call	druck
+	ld	a,1
+sysw2:	ld	(sysvor),a
+	ld	de,tsysn
+	call	druck
+sysw3:	ld	de,tsyswa
+	call	druck
+	ld	a,(sysvor)
+	add	a,'0'
+	call	zeich
+	ld	de,tsyswb
+	call	druck
+	call	zeile
+	cp	'N'
+	jr	z,sysnam
+	cp	13
+	jr	nz,sysw4
+	ld	a,(sysvor)
+	add	a,'0'
+sysw4:	sub	'1'
+	jr	c,sysw3
+	ld	b,a
+	ld	a,(sysz)
+	dec	a
+	cp	b
+	jr	c,sysw3
+	inc	b
+	ld	hl,sysliste-11
+	ld	de,11
+sysw5:	add	hl,de
+	djnz	sysw5
+	ld	de,fcb+1
+	ld	bc,11
+	ldir
+	xor	a
+	ld	(fcb),a
+	ret
+
+; Dateiname vom Anwender, auch mit Laufwerk
+sysnam:	ld	de,tsysna
+	call	druck
+	call	zeile
+	ld	hl,puffer+2
+	call	fcbbau
+	jr	c,sysnam
+	call	auf
+	jr	nz,sysnf
+	call	kennd			;Kennung aus der Datei
+	jr	nz,sysno
+	ld	a,(ix+2)
+	cp	rechner
+	ret	z
+	ld	de,tsysfr
+	call	druck
+	jr	sysnam
+sysno:	ld	de,tsysok		;ohne Kennung: Rechner unbekannt
+	call	janein
+	ret	z
+	jr	sysnam
+sysnf:	ld	de,tnfile
+	call	druck
+	jr	sysnam
+
+; Dateien zur Maske DE in die Liste
+sammle:	ld	(smask),de
+	xor	a
+	ld	(snr),a
+sam1:	ld	hl,(smask)
+	ld	de,fcb
+	ld	bc,12
+	ldir
+	call	fcbnul
+	ld	de,dma
+	call	setdma
+	ld	de,fcb
+	ld	c,17
+	call	bdos
+	ld	hl,snr
+	ld	b,(hl)
+	inc	(hl)
+	inc	b
+sam2:	inc	a			;0FFH: keine weitere
+	ret	z
+	dec	b
+	jr	z,sam3
+	push	bc
+	ld	de,fcb
+	ld	c,18
+	call	bdos
+	pop	bc
+	jr	sam2
+; Das Lesen der Kennung stoert die Suche; darum jedesmal von vorn
+sam3:	dec	a
+	and	3
+	rrca
+	rrca
+	rrca
+	ld	e,a
+	ld	d,0
+	ld	hl,dma+1
+	add	hl,de
+	ld	b,11
+	push	hl
+sam4:	res	7,(hl)
+	inc	hl
+	djnz	sam4
+	pop	hl
+	push	hl
+	ld	de,fcb+1
+	ld	bc,11
+	ldir
+	pop	hl
+	ld	de,(syszgr)
+	ld	bc,11
+	ldir
+	push	de
+	xor	a
+	ld	(fcb),a
+	call	auf
+	call	z,kennd
+	pop	hl
+	jr	nz,sam1
+	ld	a,(ix+2)
+	cp	rechner
+	jr	nz,sam1
+	ld	(syszgr),hl
+	ld	hl,sysz
+	inc	(hl)
+	ld	a,(hl)
+	push	af
+	call	kenvgl
+	jr	nz,sam5
+	pop	af
+	push	af
+	ld	(syslfd),a
+sam5:	pop	af
+	cp	9
+	ret	z
+	jp	sam1
+
+; Ist die Kennung IX die des laufenden Systems? Z: ja
+kenvgl:	push	ix
+	call	kenng
+	pop	hl
+	ret	nz
+	push	ix
+	pop	de
+	ld	b,8
+kenv1:	ld	a,(de)
+	cp	(hl)
+	ret	nz
+	inc	hl
+	inc	de
+	djnz	kenv1
+	ret
+
+; Kennung der offenen Datei: IX darauf, Z: vorhanden
+kennd:	ld	hl,dskofs+kenofs
+	call	hollw
+	ret	nz
+	jp	kennz
+
+; 128 Byte und mehr ab Dateistelle HL nach dma, IX darauf; Z: gelesen
+hollw:	push	hl
+	add	hl,hl
+	ld	l,h
+	ld	h,0
+	rl	h			;Satznummer
+	ld	(fcb+33),hl
+	xor	a
+	ld	(fcb+35),a
+	ld	de,dma
+	call	hollr
+	jr	nz,hollf
+	ld	hl,(fcb+33)
+	inc	hl
+	ld	(fcb+33),hl
+	ld	de,dma+128
+	call	hollr
+	jr	nz,hollf
+	pop	hl
+	ld	a,l
+	and	7fh
+	ld	e,a
+	ld	d,0
+	ld	ix,dma
+	add	ix,de
+	xor	a
+	ret
+hollf:	pop	hl
+	ret
+hollr:	call	setdma
+	ld	de,fcb
+	ld	c,33
+	call	bdos
+	or	a
+	ret
+
+; System in den Speicher
+;---------------------------------------------------------------------
+holsys:	call	auf
+	jr	nz,holsf
+	ld	hl,sysdat
+	ld	(syszgr),hl
+	ld	hl,0
+	ld	(syssz),hl
+hols1:	ld	hl,(syszgr)
+	ld	de,128
+	add	hl,de
+	ld	(syszgr),hl
+	ex	de,hl
+	ld	hl,(6)
+	dec	h
+	or	a
+	sbc	hl,de
+	jr	c,holsv
+	ex	de,hl
+	ld	de,-128
+	add	hl,de
+	ex	de,hl
+	call	setdma
+	ld	de,fcb
+	ld	c,20
+	call	bdos
+	or	a
+	jr	nz,hols2
+	ld	hl,(syssz)
+	inc	hl
+	ld	(syssz),hl
+	jr	hols1
+hols2:	ld	hl,(syssz)		;Laenge in Byte
+	ld	h,l
+	ld	l,0
+	srl	h
+	rr	l
+	ld	(syslen),hl
+	ld	de,-(sysmax+1)
+	add	hl,de
+	ret	nc
+	ld	de,tgross
+	jr	holsx
+holsv:	ld	de,tplatz
+	jr	holsx
+holsf:	ld	de,tnfile
+holsx:	call	druck
+	jp	neu
+
+; FCB: Rest loeschen, eroeffnen (Z: ja)
+fcbnul:	ld	hl,fcb+12
+	ld	b,24
+fcbn1:	ld	(hl),0
+	inc	hl
+	djnz	fcbn1
+	ret
+auf:	call	fcbnul
+	ld	de,fcb
+	ld	c,15
+	call	bdos
+	inc	a
+	jr	z,auff
+	xor	a
+	ret
+auff:	inc	a
+	ret
+setdma:	ld	c,26
+	jp	bdos
+
+; Dateiname ab HL (Grossbuchstaben, Ende 0) in den FCB; CY: unbrauchbar
+fcbbau:	push	hl
+	ld	hl,fcb
+	ld	(hl),0
+	ld	b,11
+fcbb1:	inc	hl
+	ld	(hl),' '
+	djnz	fcbb1
+	pop	hl
+	inc	hl
+	ld	a,(hl)
+	dec	hl
+	cp	':'
+	jr	nz,fcbb2
+	ld	a,(hl)
+	sub	'A'-1
+	jr	c,fcbbf
+	ld	(fcb),a
+	inc	hl
+	inc	hl
+fcbb2:	ld	de,fcb+1
+	ld	b,8
+	call	fcbb5
+	cp	'.'
+	jr	nz,fcbb3
+	inc	hl
+	ld	de,fcb+9
+	ld	b,3
+	call	fcbb5
+	jr	fcbb4
+fcbb3:	push	hl
+	ld	hl,tcom
+	ld	de,fcb+9
+	ld	bc,3
+	ldir
+	pop	hl
+	ld	a,(hl)
+fcbb4:	or	a
+	jr	nz,fcbbf
+	ld	a,(fcb+1)
+	cp	' '
+	jr	z,fcbbf
+	or	a
+	ret
+fcbbf:	scf
+	ret
+fcbb5:	ld	a,(hl)
+	cp	'.'
+	ret	z
+	cp	' '+1
+	jr	c,fcbb6
+	inc	b
+	dec	b
+	ret	z
+	ld	(de),a
+	inc	de
+	inc	hl
+	djnz	fcbb5
+	ld	a,(hl)
+	ret
+fcbb6:	xor	a
+	ret
+tcom:	db	'COM'
+
+; Name aus der Liste (HL) drucken
+namaus:	ld	b,8
+	call	nama1
+	ld	a,'.'
+	push	hl
+	call	zeich
+	pop	hl
+	ld	b,3
+nama1:	ld	a,(hl)
+	inc	hl
+	cp	' '
+	jr	z,nama2
+	push	hl
+	push	bc
+	call	zeich
+	pop	bc
+	pop	hl
+nama2:	djnz	nama1
+	ret
+
+;=====================================================================
+;	Inhalt der Diskette
+;=====================================================================
+; Bis zu 6 Stuecke (Stelle auf der Diskette, Laenge, Adresse); alles
+; andere ist Fuellbyte. Die Stelle zaehlt fortlaufend ueber die logischen
+; Spuren, die Sektoren einer Spur in der Reihenfolge ihrer Nummern.
+inhalt:	xor	a
+	ld	(segz),a
+	ld	hl,seg
+	ld	(segzgr),hl
+	ld	hl,0
+	ld	(inhend),hl
+	ld	a,0e5h
+	ld	(fuell),a
+	ld	a,(fflag)
+	bit	fbdos,a
+	jp	nz,dosinh
+	ld	a,(boot)
+	or	a
+	ret	z
+
+; Verzeichnis: Eintraege fuer @OS.COM. dirpos = Stelle, danach die Datei
+	ld	hl,0			;Bytes in den Systemspuren
+	ld	a,(fofs)
+	or	a
+	jr	z,inh2
+	ld	b,a
+	ld	c,0
+inh1:	push	bc
+	push	hl
+	ld	a,c
+	call	spurby
+	pop	hl
+	add	hl,de
+	pop	bc
+	inc	c
+	djnz	inh1
+inh2:	ld	(dirpos),hl
+	call	verz
+	call	bootsp
+	ld	hl,(dirpos)		;Verzeichnis
+	ld	de,32*3
+	ld	bc,verzp
+ IF rechner eq pc1715
+	ld	de,128			;samt Bootkopf
+	ld	bc,boots
+ ENDIF
+	call	segneu
+	ld	hl,(dirpos)
+	ld	a,(fdir)		;Verzeichnis in KByte
+	add	a,a
+	add	a,a
+	add	a,h
+	ld	h,a
+	ld	de,(syslen)
+	ld	bc,sysdat
+; Stueck eintragen: HL Stelle, DE Laenge, BC Adresse
+segneu:	push	bc
+	push	hl
+	ld	hl,(segzgr)
+	pop	bc
+	ld	(hl),c
+	inc	hl
+	ld	(hl),b
+	inc	hl
+	ld	(hl),e
+	inc	hl
+	ld	(hl),d
+	inc	hl
+	ex	(sp),hl
+	ex	de,hl			;HL Laenge, DE Adresse
+	add	hl,bc			;Ende
+	push	hl
+	ld	bc,(inhend)
+	or	a
+	sbc	hl,bc
+	pop	hl
+	jr	c,segn1
+	ld	(inhend),hl
+segn1:	pop	hl
+	ld	(hl),e
+	inc	hl
+	ld	(hl),d
+	inc	hl
+	ld	(segzgr),hl
+	ld	hl,segz
+	inc	(hl)
+	ret
+
+; Eintraege von @OS.COM nach verzp: 32 Byte je 16K (bei Blocknummern zu
+; 8 Bit und 2K-Bloecken je 32K)
+verz:	ld	hl,verzp
+	ld	de,verzp+1
+	ld	bc,32*3-1
+	ld	(hl),0e5h
+	ldir
+	ld	a,(fblk)
+	add	a,a
+	add	a,a
+	add	a,a
+	ld	(satzbl),a		;Saetze je Block
+	ld	b,0
+	ld	a,(fdir)		;erster freier Block
+	ld	c,a
+	ld	a,(fblk)
+	cp	2
+	jr	nz,verz0
+	srl	c
+verz0:	ld	hl,(syssz)
+	ld	(rest),hl
+	ld	ix,verzp
+	xor	a
+	ld	(extnr),a
+verz1:	push	bc
+	push	ix
+	pop	de
+	ld	hl,vname
+	ld	bc,12
+	ldir
+	ld	b,20
+	xor	a
+verz2:	ld	(de),a
+	inc	de
+	djnz	verz2
+	pop	bc
+	push	ix
+	pop	iy			;Blocknummern
+	ld	d,128			;Saetze, die noch in den Eintrag passen
+	call	gross16
+	jr	nz,verz3
+	ld	a,(fblk)
+	cp	2
+	jr	nz,verz3
+	ld	d,0			;256
+verz3:	ld	e,0			;Saetze im Eintrag
+verz4:	ld	hl,(rest)
+	ld	a,h
+	or	l
+	jr	z,verz7
+	ld	(iy+16),c
+	inc	iy
+	call	gross16
+	jr	z,verz5
+	inc	iy
+verz5:	inc	c
+	ld	a,(satzbl)
+	ld	b,a
+verz6:	ld	hl,(rest)
+	ld	a,h
+	or	l
+	jr	z,verz7
+	dec	hl
+	ld	(rest),hl
+	inc	e
+	djnz	verz6
+	ld	a,e
+	cp	d
+	jr	nz,verz4
+verz7:	ld	a,(extnr)		;EX und RC
+	ld	(ix+12),a
+	inc	a
+	ld	(extnr),a
+	ld	a,d
+	or	a
+	ld	a,e
+	jr	nz,verz8		;ein Extent je Eintrag
+	ld	hl,extnr
+	inc	(hl)
+	or	a			;voll: zweites Extent mit 128 Saetzen
+	jr	z,verz9
+	cp	129
+	jr	c,verz8
+	sub	128
+	jr	verz10
+verz9:	ld	a,128
+verz10:	inc	(ix+12)
+verz8:	ld	(ix+15),a
+	ld	de,32
+	add	ix,de
+	ld	b,0
+	ld	hl,(rest)
+	ld	a,h
+	or	l
+	jp	nz,verz1
+	ret
+vname:	db	0,'@OS     COM'
+
+; NZ: Blocknummern zu 16 Bit (mehr als 255 Bloecke)
+gross16:
+	ld	a,(klasse)
+	and	kl80d
+	ret
+
+; Bootsektor samt Systemspuren
+;---------------------------------------------------------------------
+bootsp:
+ IF rechner eq k8915
+; Kopf (16 Byte) und Umlader, dann das System. Der Kopf nennt die Zahl
+; der Sektoren je Zylinder und endet mit einer Pruefsumme
+	ld	hl,(syslen)
+	ld	(boots+bootln),hl
+	ld	de,bootl+1023
+	add	hl,de
+	ld	a,h
+	srl	a
+	srl	a			;Sektoren
+	ld	b,0
+	cp	11
+	jr	c,boot1
+	sub	10
+	ld	b,a
+	ld	a,10
+boot1:	ld	(boots+4),a
+	ld	a,b
+	ld	(boots+5),a
+	ld	de,0ffffh
+	ld	hl,boots
+	ld	bc,14
+	call	crc
+	ld	a,d
+	ld	(boots+14),a
+	ld	a,e
+	ld	(boots+15),a
+ ENDIF
+ IF rechner eq prg710
+	ld	hl,(syslen)
+	ld	(boots+bootln),hl
+ ENDIF
+ IF (rechner eq k8915) or (rechner eq prg710)
+	ld	hl,bootl
+	ld	de,(syslen)
+	ld	bc,sysdat
+	call	segneu
+ ENDIF
+ IF rechner eq pc1715
+; Der Bootkopf steht im ersten Satz des Verzeichnisses und nennt die Zahl
+; der Saetze von @OS.COM. Dessen Eintraege kommen auf Platz 2 und 3
+	ld	hl,(syssz)
+	ld	(boots+bootln),hl
+	ld	hl,verzp
+	ld	de,boots+32
+	ld	bc,64
+	ldir
+	ret
+ ENDIF
+ IF rechner eq a5120
+; Das ROM liest nur Kopf 0: Spur 0 und den naechsten Zylinder, zusammen
+; das Startsystem. Bei zwei Seiten liegt dieser eine Spur weiter hinten
+	ld	hl,btdpb
+	ld	bc,btdpl
+	ld	a,(klasse)
+boot3:	cp	(hl)
+	inc	hl
+	jr	z,boot4
+	add	hl,bc
+	jr	boot3
+boot4:	ld	de,boots+bootl/2+343h
+	ldir
+	ld	hl,bootl/2
+	ld	de,bootl/2
+	ld	bc,boots+bootl/2
+	ld	a,(seitz)
+	dec	a
+	jr	z,boot2
+	add	hl,de
+boot2:	call	segneu
+ ENDIF
+ IF rechner ne pc1715
+	ld	hl,0
+ IF rechner eq a5120
+	ld	de,bootl/2
+ ELSE
+	ld	de,bootl
+ ENDIF
+	ld	bc,boots
+	jp	segneu
+ ENDIF
+
+; MS-DOS: Bootsektor mit den Angaben zum Format, zwei leere FAT, leeres
+; Verzeichnis (alles 0)
+;---------------------------------------------------------------------
+dosinh:	xor	a
+	ld	(fuell),a
+	ld	a,(klasse)
+	ld	hl,dostab-dostl
+	ld	de,dostl
+dosi1:	add	hl,de
+	rrca
+	jr	nc,dosi1
+	ld	de,dosbpb
+	ld	bc,dostl
+	ldir
+	ld	a,(dosbpb+10)		;Medienkennung
+	ld	(dosfat),a
+	ld	hl,0
+	ld	de,dosbl
+	ld	bc,dosbot
+	call	segneu
+	ld	hl,512
+	ld	de,3
+	ld	bc,dosfat
+	call	segneu
+	ld	a,(dosbpb+11)		;Sektoren je FAT
+	add	a,a
+	ld	h,a
+	ld	l,0
+	ld	de,512
+	add	hl,de
+	ld	de,3
+	ld	bc,dosfat
+	jp	segneu
+
+; Bytes der logischen Spur A -> DE
+;---------------------------------------------------------------------
+spurby:	ld	hl,fsys
+	cp	(hl)
+	ld	de,26*128
+	ret	c
+	call	seklan
+	ld	a,(fsek)
+	ld	b,a
+	ld	de,0
+spurb1:	ex	de,hl
+	add	hl,de
+	ex	de,hl
+	djnz	spurb1
+	ret
+; Sektorlaenge der Datenspuren -> HL
+seklan:	ld	a,(flng)
+	ld	b,a
+	inc	b
+	ld	hl,64
+sekl1:	add	hl,hl
+	djnz	sekl1
+	ret
+
+;=====================================================================
+;	Formatieren
+;=====================================================================
+; A=0: fertig, sonst abgebrochen
+formt:	xor	a
+	ld	(sauber),a
+	ld	(zyl),a
+	ld	(lspur),a
+	ld	(defekt),a
+	dec	a
+	ld	(zone),a
+	ld	hl,0
+	ld	(stelle),hl
+	call	lwan			;Laufwerk anwaehlen, Spur 0
+	jp	nz,ffehl
+formz:	ld	a,(zyl)
+	ld	b,a
+	ld	a,(dopp)
+	or	a
+	ld	a,b
+	jr	z,formz1
+	add	a,a
+formz1:	call	lwspur
+	xor	a
+	ld	(seite),a
+forms:	call	zeigsp
+	call	lwseit
+	call	aufbau
+	ld	a,3
+	ld	(versu),a
+formv:	call	taste			;^C?
+	jp	z,formab
+	call	lwschr
+	jr	nz,formf
+	call	lwprue
+	jr	z,formw
+formf:	cp	'R'			;nicht bereit, schreibgeschuetzt: Ende
+	jr	z,ffehl
+	cp	'W'
+	jr	z,ffehl
+	ld	(fcode),a
+	ld	hl,versu
+	dec	(hl)
+	jr	nz,formv
+	ld	hl,defekt
+	inc	(hl)
+	ld	de,tdefek
+	call	druck
+	ld	a,(fcode)
+	call	zeich
+	call	lwpaus
+	ld	de,tweite
+	call	janein
+	push	af
+	call	crlf
+	call	lwweit
+	pop	af
+	ld	a,1
+	ret	nz
+formw:	ld	hl,(stelle)		;naechste logische Spur
+	ld	de,(inhend)
+	or	a
+	sbc	hl,de
+	jr	nc,formw1		;Inhalt zu Ende
+	ld	a,(lspur)
+	call	spurby
+	ld	hl,(stelle)
+	add	hl,de
+	ld	(stelle),hl
+formw1:	ld	hl,lspur
+	inc	(hl)
+	ld	hl,seite
+	inc	(hl)
+	ld	a,(seitz)
+	cp	(hl)
+	jr	nz,forms
+	ld	hl,zyl
+	inc	(hl)
+	ld	a,(zylz)
+	cp	(hl)
+	jp	nz,formz
+	call	crlf
+	ld	a,(defekt)
+	or	a
+	ret	z
+	ld	de,tmitde
+	call	druck
+	ld	a,1
+	ret
+formab:	call	crlf
+	ld	a,1
+	ret
+ffehl:	ld	de,tnber
+	cp	'R'
+	jr	z,ffehl1
+	ld	de,tschut
+ffehl1:	call	druck
+	ld	a,1
+	ret
+
+; Anzeige "Spur nn Seite n" auf derselben Zeile
+zeigsp:	ld	de,tspur
+	call	druck
+	ld	a,(zyl)
+	call	dez2
+	ld	de,tseite
+	call	druck
+	ld	a,(seite)
+	add	a,'0'
+	jp	zeich
+
+; Spur im Speicher aufbauen
+;---------------------------------------------------------------------
+; Zwischen gleichartigen Spuren aendern sich nur die Kennfelder. Neu
+; gebaut wird beim Wechsel von den Systemspuren (26*128) zu den Datenspuren
+aufbau:	ld	a,(lspur)
+	ld	hl,fsys
+	cp	(hl)
+	ld	c,0
+	jr	c,aufb1
+	inc	c
+aufb1:	ld	a,(zone)
+	cp	c
+	ld	a,c
+	call	nz,rohbau
+; Inhalt?
+	ld	hl,(stelle)
+	ld	de,(inhend)
+	or	a
+	sbc	hl,de
+	jr	c,aufb3
+	ld	a,(sauber)
+	or	a
+	jr	nz,aufb6
+	inc	a
+	ld	(sauber),a
+	call	leeren			;nur noch Fuellbytes
+	ld	hl,(ersek)		;Pruefsumme des ersten Sektors gilt fuer alle
+	call	datcrc
+	ld	a,(gsek)
+	ld	b,a
+	ld	hl,(ersek)
+aufb2:	push	bc
+	push	hl
+	ld	bc,sekkpf
+	add	hl,bc
+	ld	bc,(glen)
+	add	hl,bc
+	ld	(hl),d
+	inc	hl
+	ld	(hl),e
+	pop	hl
+	ld	bc,(gabst)
+	add	hl,bc
+	pop	bc
+	djnz	aufb2
+	jr	aufb6
+aufb3:	xor	a
+	ld	(sauber),a
+	call	leeren
+	ld	a,(gsek)
+	ld	b,a
+	ld	hl,(ersek)
+aufb4:	push	bc
+	push	hl
+	call	fuellen
+	pop	hl
+	push	hl
+	call	datcrc
+	ld	(hl),d
+	inc	hl
+	ld	(hl),e
+	pop	hl
+	ld	bc,(gabst)
+	add	hl,bc
+	pop	bc
+	djnz	aufb4
+; Kennfelder
+aufb6:	ld	a,(gsek)
+	ld	b,a
+	ld	hl,(ersek)
+aufb7:	push	bc
+	push	hl
+	ld	de,skid+1
+	add	hl,de
+	ld	a,(zyl)
+	ld	(hl),a
+	inc	hl
+	ld	a,(seite)
+	ld	(hl),a
+	pop	hl
+	push	hl
+	ld	de,skid
+	add	hl,de
+	ld	bc,5
+	ld	de,0cdb4h		;Pruefsumme nach A1 A1 A1
+	call	crc
+	ld	(hl),d
+	inc	hl
+	ld	(hl),e
+	pop	hl
+	ld	bc,(gabst)
+	add	hl,bc
+	pop	bc
+	djnz	aufb7
+; Seite in die Steuerworte: Bit 2 = 1 ist Kopf 0
+	ld	hl,lauf+1
+	ld	b,127
+	ld	a,(seite)
+	or	a
+	jr	nz,aufb9
+aufb8:	set	2,(hl)
+	inc	hl
+	inc	hl
+	djnz	aufb8
+	ret
+aufb9:	res	2,(hl)
+	inc	hl
+	inc	hl
+	djnz	aufb9
+	ret
+
+; Pruefsumme ueber Datenmarke und Daten des Sektors HL -> DE, HL dahinter
+datcrc:	ld	de,skdat
+	add	hl,de
+	ld	bc,(glen)
+	inc	bc
+	ld	de,0cdb4h
+	jp	crc
+
+; Alle Datenfelder mit dem Fuellbyte
+leeren:	ld	a,(gsek)
+	ld	b,a
+	ld	hl,(ersek)
+leer1:	push	bc
+	push	hl
+	ld	de,sekkpf
+	add	hl,de
+	ld	d,h
+	ld	e,l
+	inc	de
+	ld	a,(fuell)
+	ld	(hl),a
+	ld	bc,(glen)
+	dec	bc
+	ldir
+	pop	hl
+	ld	bc,(gabst)
+	add	hl,bc
+	pop	bc
+	djnz	leer1
+	ret
+
+; Inhalt in den Sektor HL: alle Stuecke, die ihn beruehren
+fuellen:
+	push	hl
+	ld	de,skid+3		;Sektornummer
+	add	hl,de
+	ld	b,(hl)
+	ld	hl,(stelle)
+	ld	de,(glen)
+	jr	fuel2
+fuel1:	add	hl,de
+fuel2:	djnz	fuel1
+	ld	(sanf),hl		;Anfang und Ende des Sektors
+	add	hl,de
+	ld	(send),hl
+	pop	hl
+	ld	de,sekkpf
+	add	hl,de
+	ld	(sziel),hl
+	ld	a,(segz)
+	ld	b,a
+	ld	ix,seg
+fuel3:	push	bc
+	call	fuel4
+	pop	bc
+	ld	de,6
+	add	ix,de
+	djnz	fuel3
+	ret
+fuel4:	ld	e,(ix+0)
+	ld	d,(ix+1)
+	ld	hl,(sanf)
+	or	a
+	sbc	hl,de
+	add	hl,de
+	jr	nc,fuel5
+	ex	de,hl			;HL = groesserer Anfang
+fuel5:	push	hl
+	ld	l,(ix+0)
+	ld	h,(ix+1)
+	ld	e,(ix+2)
+	ld	d,(ix+3)
+	add	hl,de
+	ld	de,(send)
+	or	a
+	sbc	hl,de
+	add	hl,de
+	jr	c,fuel6
+	ex	de,hl			;HL = kleineres Ende
+fuel6:	pop	de
+	or	a
+	sbc	hl,de
+	ret	c
+	ret	z			;kein gemeinsames Stueck
+	ld	b,h
+	ld	c,l			;Laenge
+	push	bc
+	push	de
+	ld	hl,(sanf)
+	ex	de,hl
+	or	a
+	sbc	hl,de
+	ld	de,(sziel)
+	add	hl,de			;wohin
+	pop	de
+	push	hl
+	ld	l,(ix+0)
+	ld	h,(ix+1)
+	ex	de,hl
+	or	a
+	sbc	hl,de
+	ld	e,(ix+4)
+	ld	d,(ix+5)
+	add	hl,de			;woher
+	pop	de
+	pop	bc
+	ldir
+	ret
+
+; Rohdaten einer Spur: A=0 Systemspur 26*128, A=1 Datenspur
+;---------------------------------------------------------------------
+rohbau:	ld	(zone),a
+	or	a
+	jr	nz,roh1
+	ld	(sauber),a
+	ld	hl,128
+	ld	(glen),hl
+	ld	(glng),a
+	ld	a,26
+	ld	(gsek),a
+	ld	de,37
+	ld	a,1
+	jr	roh2
+roh1:	xor	a
+	ld	(sauber),a
+	ld	a,(flng)
+	ld	(glng),a
+	call	seklan
+	ld	(glen),hl
+	ld	a,(fsek)
+	ld	(gsek),a
+	ld	a,(flue)
+	ld	e,a
+	ld	d,0
+	ld	a,(fver)
+roh2:	ld	(gver),a
+	ld	(glue),de
+	ld	hl,(glen)
+	add	hl,de
+	ld	de,sekrah
+	add	hl,de
+	ld	(gabst),hl		;Abstand von Sektor zu Sektor
+	ld	hl,lauf			;Laeufe: Rest der Tabelle ist Endezeichen
+	ld	(lauzgr),hl
+	ld	b,128
+roh3:	ld	(hl),1
+	inc	hl
+	ld	(hl),swaus
+	inc	hl
+	djnz	roh3
+	call	nummer
+	ld	hl,spur
+	ld	a,4eh
+	ld	b,80
+	call	setze
+	xor	a
+	ld	b,12
+	call	setze
+	ld	de,80+12
+	call	laufd
+	ld	a,0c2h
+	ld	b,3
+	call	setze
+	ld	de,3
+	call	laufm
+	ld	(hl),0fch
+	inc	hl
+	ld	a,4eh
+	ld	b,50
+	call	setze
+	ld	(ersek),hl
+	ld	de,1+50+12
+	call	laufd
+	ld	a,(gsek)
+	ld	b,a
+	ld	ix,nrtab
+roh4:	push	bc
+	xor	a
+	ld	b,12
+	call	setze
+	ld	a,0a1h
+	ld	b,3
+	call	setze
+	ld	de,3
+	call	laufm
+	ld	(hl),0feh
+	inc	hl
+	inc	hl			;Spur
+	inc	hl			;Seite
+	ld	a,(ix+0)
+	inc	ix
+	ld	(hl),a			;Sektor
+	inc	hl
+	ld	a,(glng)
+	ld	(hl),a
+	inc	hl
+	inc	hl			;Pruefsumme
+	inc	hl
+	ld	a,4eh
+	ld	b,22
+	call	setze
+	xor	a
+	ld	b,12
+	call	setze
+	ld	de,7+22+12
+	call	laufd
+	ld	a,0a1h
+	ld	b,3
+	call	setze
+	ld	de,3
+	call	laufm
+	ld	(hl),0fbh
+	inc	hl
+	ld	de,(glen)
+	add	hl,de
+	inc	hl
+	inc	hl
+	ld	a,(glue)
+	ld	b,a
+	ld	a,4eh
+	call	setze
+	ex	de,hl			;Marke, Daten, Pruefsumme, Luecke und
+	ld	bc,(glue)		;Synchronbytes des naechsten Sektors
+	add	hl,bc
+	ld	bc,1+2+12
+	add	hl,bc
+	ex	de,hl
+	call	laufd
+	pop	bc
+	djnz	roh4
+	ld	(hl),4eh
+	ld	d,h
+	ld	e,l
+	inc	de
+	ld	bc,hinten
+	ldir
+	ld	de,4*256
+	jp	laufd
+
+; B Bytes A ab HL
+setze:	ld	(hl),a
+	inc	hl
+	djnz	setze
+	ret
+
+; Lauf eintragen: DE Bytes mit Steuerwort Daten bzw. Marken
+; Stuecke zu hoechstens 256, keins mit nur einem Byte (FMTFLO.MAC)
+laufm:	ld	a,swmark
+	jr	lauf0
+laufd:	ld	a,swdat
+lauf0:	push	hl
+	push	bc
+	ld	c,a
+	ld	hl,(lauzgr)
+lauf1:	ld	a,d
+	or	a
+	jr	z,lauf3			;Rest < 256
+	ld	b,0			;256
+	dec	a
+	jr	nz,lauf2
+	ld	a,e
+	cp	1
+	jr	nz,lauf2
+	dec	b			;257 = 255+2
+	ld	e,2
+lauf2:	dec	d
+	ld	(hl),b
+	inc	hl
+	ld	(hl),c
+	inc	hl
+	jr	lauf1
+lauf3:	ld	a,e
+	or	a
+	jr	z,lauf4
+	ld	(hl),e
+	inc	hl
+	ld	(hl),c
+	inc	hl
+lauf4:	ld	(lauzgr),hl
+	pop	bc
+	pop	hl
+	ret
+
+; Reihenfolge der Sektornummern auf der Spur: der Nachfolger liegt gver
+; Plaetze weiter, belegte Plaetze werden uebergangen
+nummer:	ld	hl,nrtab
+	ld	b,64
+num1:	ld	(hl),0
+	inc	hl
+	djnz	num1
+	ld	a,(gsek)
+	ld	b,a
+	ld	c,1			;Sektornummer
+	ld	e,0			;Platz
+num2:	ld	d,0
+	ld	hl,nrtab
+	add	hl,de
+	ld	a,(hl)
+	or	a
+	jr	z,num3
+	inc	e
+	ld	a,(gsek)
+	cp	e
+	jr	nz,num2
+	ld	e,0
+	jr	num2
+num3:	ld	(hl),c
+	inc	c
+	ld	a,(gver)
+	add	a,e
+	ld	hl,gsek
+num4:	cp	(hl)
+	jr	c,num5
+	sub	(hl)
+	jr	num4
+num5:	ld	e,a
+	djnz	num2
+	ret
+
+; CRC-CCITT ueber BC Bytes ab HL, DE = Anfangswert und Ergebnis (D wird
+; zuerst geschrieben); HL steht danach hinter den Bytes
+crc:	ld	a,b
+	inc	a
+	ld	(crch),a
+	ld	b,c
+	inc	c
+	dec	c
+	jr	z,crc2
+crc1:	ld	a,(hl)
+	inc	hl
+	xor	d
+	ld	d,a
+	rrca
+	rrca
+	rrca
+	rrca
+	and	0fh
+	xor	d
+	ld	d,a
+	rrca
+	rrca
+	rrca
+	ld	c,a
+	and	1fh
+	xor	e
+	ld	e,a
+	ld	a,c
+	rrca
+	and	0f0h
+	xor	e
+	ld	e,a
+	ld	a,c
+	and	0e0h
+	xor	d
+	ld	d,e
+	ld	e,a
+	djnz	crc1
+crc2:	ld	a,0
+crch	equ	$-1
+	dec	a
+	ld	(crch),a
+	jr	nz,crc1			;B = 0: die naechsten 256
+	ret
+
+	include	FMTFLO
+
+;=====================================================================
+;	Ein- und Ausgabe
+;=====================================================================
+druck:	ld	c,9
+	jp	bdos
+crlf:	ld	de,tcrlf
+	jr	druck
+zeich:	ld	e,a
+	ld	c,2
+	jp	bdos
+; Zeile einlesen; Grossbuchstaben ab puffer+2, Ende 0. A = erstes Zeichen,
+; 13 bei leerer Eingabe
+zeile:	ld	de,puffer
+	ld	c,10
+	call	bdos
+	call	crlf
+	ld	hl,puffer+1
+	ld	b,(hl)
+	inc	b
+zeil1:	inc	hl
+	ld	a,(hl)
+	cp	'a'
+	jr	c,zeil2
+	cp	'z'+1
+	jr	nc,zeil2
+	and	5fh
+	ld	(hl),a
+zeil2:	djnz	zeil1
+	ld	(hl),0
+	ld	a,(puffer+2)
+	or	a
+	ret	nz
+	ld	a,13
+	ret
+; Frage DE, Z: ja
+janein:	push	de
+	call	druck
+	call	zeile
+	pop	de
+	cp	'J'
+	ret	z
+	cp	'N'
+	jr	nz,janein
+	or	a
+	ret
+lwnam:	ld	a,(ziel)
+	add	a,'A'
+	jr	zeich
+; ^C gedrueckt? Z: ja
+taste:	ld	e,0ffh
+	ld	c,6
+	call	bdos
+	cp	3
+	ret
+; A zweistellig dezimal
+dez2:	ld	b,'0'-1
+dez21:	inc	b
+	sub	10
+	jr	nc,dez21
+	add	a,10+'0'
+	push	af
+	ld	a,b
+	call	zeich
+	pop	af
+	jr	zeich
+
+tkopf:	db	13,10,'CP/A FORMAT, Version 1.0 fuer '
+ IF rechner eq a5120
+	db	'A5120'
+ ENDIF
+ IF rechner eq pc1715
+	db	'PC 1715'
+ ENDIF
+ IF rechner eq k8915
+	db	'K8915'
+ ENDIF
+ IF rechner eq prg710
+	db	'PRG 710'
+ ENDIF
+	db	13,10,'Abbruch jederzeit mit ^C'
+tcrlf:	db	13,10,'$'
+tfalsch: db	13,10,'Dieses FORMAT gehoert zu einem anderen Rechner'
+	db	' oder System.',13,10,'$'
+tlaufw:	db	13,10,'Laufwerk (A, B ...): $'
+tkeinl:	db	'Das ist kein Diskettenlaufwerk.$'
+t8zoll:	db	'8-Zoll-Laufwerke werden noch nicht unterstuetzt.$'
+ttyp:	db	'Laufwerkstyp laut BIOS: $'
+t40:	db	'5 1/4", 40 Spuren, $'
+t80:	db	'5 1/4", 80 Spuren, $'
+tss:	db	'einseitig$'
+tds:	db	'doppelseitig$'
+ttypok:	db	13,10,'  ENTER = stimmt, A = das Laufwerk ist ein anderes: $'
+ttypw:	db	'  1 = 40 Spuren, einseitig',13,10
+	db	'  2 = 40 Spuren, doppelseitig',13,10
+	db	'  3 = 80 Spuren, einseitig',13,10
+	db	'  4 = 80 Spuren, doppelseitig',13,10
+	db	'Laufwerkstyp: $'
+ttypan:	db	'Hinweis: Das BIOS behandelt das Laufwerk weiter nach'
+	db	' seinem eigenen Eintrag.',13,10,'$'
+tstart:	db	13,10,'Soll man von der Diskette starten koennen? (j/n): $'
+tform:	db	13,10,'Format:',13,10,'$'
+tzwei:	db	'  $'
+tglei:	db	' = $'
+tdopp:	db	'  W = 40-Spur-Disketten (jede zweite Spur)',13,10,'$'
+teinf:	db	'  W = zurueck zu 80 Spuren',13,10,'$'
+twahl:	db	'Auswahl (ENTER = 1): $'
+tsyst:	db	13,10,'System fuer die Startdiskette:',13,10,'$'
+tlauf:	db	'  (laeuft gerade)$'
+tnlauf:	db	'  Das laufende System ist nicht dabei.',13,10,'$'
+tsysn:	db	'  N = anderer Dateiname',13,10,'$'
+tsyswa:	db	'Auswahl (ENTER = $'
+tsyswb:	db	'): $'
+tsysna:	db	13,10,'Dateiname des Systems, z. B. @OS.COM: $'
+tnfile:	db	'Datei nicht gefunden.',13,10,'$'
+tsysfr:	db	'Das ist ein System fuer einen anderen Rechner.$'
+tsysok:	db	'Die Datei nennt keinen Rechner. Trotzdem nehmen? (j/n): $'
+tgross:	db	'Das System ist zu gross fuer die Systemspuren.',13,10,'$'
+tplatz:	db	'Zu wenig Hauptspeicher.',13,10,'$'
+teinl:	db	13,10,'Diskette in Laufwerk $'
+teinl2:	db	': einlegen. Ihr Inhalt wird geloescht!',13,10
+	db	'ENTER = Beginn, ^C = Abbruch: $'
+tspur:	db	13,'Spur $'
+tseite:	db	' Seite $'
+tdefek:	db	'  defekt, Fehler $'
+tweite:	db	'. Weiter? (j/n): $'
+tmitde:	db	'Die Diskette hat defekte Spuren.',13,10,'$'
+tnber:	db	13,10,'Laufwerk nicht bereit.',13,10,'$'
+tschut:	db	13,10,'Die Diskette ist schreibgeschuetzt.',13,10,'$'
+tfert:	db	'Die Diskette ist fertig.',13,10,'$'
+tabbr:	db	'Die Diskette ist nicht brauchbar.',13,10,'$'
+tnoch:	db	13,10,'Noch eine Diskette mit diesem Format? (j/n): $'
+tander:	db	'Etwas anderes formatieren? (j/n): $'
+tsysd:	db	'Systemdiskette in Laufwerk A einlegen, dann ENTER: $'
+
+fmask1:	db	0,'@OS?????COM'
+fmask2:	db	0,'OS??????COM'
+
+	include	FMTTAB
+
+; Bootsektor von MS-DOS. Die Angaben ab Byte 11 kommen aus dostab
+dosbot:	db	0ebh,1ch,90h,'CP/A 1.0'
+dosbpb:	ds	17,0
+	db	0,0			;verborgene Sektoren
+	db	0cdh,18h,0ebh,0feh	;INT 18H: nicht zum Starten
+dosbl	equ	$-dosbot
+dosfat:	db	0,0ffh,0ffh
+
+	include	FMTBOOT
+
+;=====================================================================
+;	Arbeitsspeicher
+;=====================================================================
+puffer:	db	20,0
+	ds	22,0
+aktlw:	db	0			;angemeldetes Laufwerk
+ziel:	db	0			;zu formatierendes Laufwerk
+phylw:	db	0			;Nummer des Laufwerks am Kabel
+sti:	db	0			;Schrittzeit in 0,1 ms
+btyp:	db	0			;Laufwerkstyp aus dem DPB
+bilwt:	db	0			;derselbe als 0..3
+lwtyp:	db	0			;benutzter Typ, Bit 1: 80 Spuren, Bit 0: DS
+klasse:	db	0			;Klasse der Diskette (kl...)
+dopp:	db	0			;1: 40-Spur-Diskette im 80-Spur-Laufwerk
+boot:	db	0			;1: Startdiskette
+fanz:	db	0
+sysz:	db	0			;gefundene Systeme
+syslfd:	db	0			;das laufende davon
+sysvor:	db	0
+syszgr:	dw	0
+smask:	dw	0
+snr:	db	0
+syssz:	dw	0			;Laenge des Systems in Saetzen
+syslen:	dw	0			;und in Byte
+fcb:	ds	36,0
+fmt:	ds	ftext,0			;gewaehltes Format, siehe FMTTAB
+fflag	equ	fmt+1
+fsek	equ	fmt+2
+flng	equ	fmt+3
+flue	equ	fmt+4
+fver	equ	fmt+5
+fsys	equ	fmt+6
+fofs	equ	fmt+7
+fblk	equ	fmt+8
+fdir	equ	fmt+9
+zylz:	db	0			;Zylinder, Seiten
+seitz:	db	0
+fuell:	db	0			;Fuellbyte
+segz:	db	0			;Inhalt: Stuecke
+segzgr:	dw	0
+seg:	ds	6*6,0
+inhend:	dw	0			;Ende des Inhalts
+dirpos:	dw	0
+satzbl:	db	0
+rest:	dw	0
+extnr:	db	0
+zyl:	db	0			;laufende Spur
+seite:	db	0
+lspur:	db	0
+stelle:	dw	0			;erstes Byte der Spur
+versu:	db	0
+fcode:	db	0
+defekt:	db	0
+sauber:	db	0			;1: alle Datenfelder nur Fuellbytes
+zone:	db	0			;aufgebaut: 0 Systemspur, 1 Datenspur
+gsek:	db	0			;Sektoren
+glng:	db	0			;Laengencode
+gver:	db	0			;Sektorversatz
+glue:	dw	0			;Luecke 3
+glen:	dw	0			;Sektorlaenge
+gabst:	dw	0			;Abstand der Sektoren im Speicher
+ersek:	dw	0			;erster Sektor
+lauzgr:	dw	0
+sanf:	dw	0
+send:	dw	0
+sziel:	dw	0
+	ds	96,0
+stapel:
+; ab hier nichts mehr in der Datei
+daten:
+verzp	equ	daten			;Verzeichniseintraege
+nrtab	equ	verzp+96		;Sektornummern in der Folge auf der Spur
+sysliste equ	nrtab+64
+dma	equ	sysliste+9*11
+; Tabelle der Laeufe auf einer 256er-Grenze: Der Schreibkern zaehlt nur E
+lauf	equ	((dma+511)/256)*256
+spur	equ	lauf+256
+sysdat	equ	spur+vorn+6250+hinten+100
+
+	.DEPHASE
+	END

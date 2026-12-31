@@ -18,6 +18,7 @@
 | `test_regeln.py` | schnell, `bau` | Gesperrte Optionen, Abhängigkeiten, Schreibweisen; Korrektur der BIOS-Länge |
 | `test_kombinationen.py` | `kombi` | Jedes Paar zulässiger Optionen jeder Variante wird gebaut, gestartet und schreibt eine Datei. Die Liste entsteht aus der `Kconfig.system`. Eine RAM-Floppy steckt im Emulator und wird beschrieben und gelesen, `gide_a5120` liest auch von der Platte |
 | `test_bau_und_boot.py` | `bau`, `boot` | Echter Bau aller Varianten; Kaltstart im Emulator, dann `DIR`, `SAVE`, `REN`, `ERA`. PC 1715: Bootkopf, RAF als Laufwerk M:, Wechsel des Bildschirmformats. K8915: beide Generationen, Ladekopf, Tastatur, RAF. PRG 710 und 710-1: Bootsektor, Tastatur, RAF |
+| `test_format.py` | `bau`, `boot`, `kombi` | `FORMAT.COM`: Startdisketten aller Rechner auf leeren Disketten erzeugen und davon starten; Abbruch, fehlende und geschützte Diskette. `kombi`: jedes Format am A5120 und K8915, geprüft mit dem Disktool |
 | `test_paket.py` | schnell, `installer` | Update und Deinstallation ohne Datenverlust, Riegel vor dem Löschen, Paketinhalt |
 
 ## Regeln

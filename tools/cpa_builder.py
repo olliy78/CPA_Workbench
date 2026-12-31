@@ -32,6 +32,7 @@ import json
 import shutil
 import platform
 import subprocess
+import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cpa_regeln                                                               # noqa: E402
@@ -99,6 +100,11 @@ class CPABuilder:
     ADDITIONS_WIE = {'cpa_a5120': 'bc_a5120', 'cpa_pc1715': 'pc_1715'}
     # Unterordner src/<variante>/urlader/: Lade-ROM (EPROM) der Variante, wird als build/<name>.bin gebaut.
     URLADER_SUBDIR = 'urlader'
+    # FORMAT.COM (src/_cpa/format): ein Quelltext, je Rechner gebaut.  Die Nummer steht auch in der
+    # Kennung des Systems (bioskenn.mac), daran erkennt FORMAT Rechner und laufendes System.
+    FORMAT_DIR = os.path.join('src', '_cpa', 'format')
+    FORMAT_BUILD = os.path.join('build', 'format')
+    RECHNER = {'cpa_a5120': 1, 'cpa_pc1715': 2, 'cpa_k8915': 3, 'cpa_prg710': 4}
     # cpa_a5120 mit einem Zusatz aus GIDE-CP/A: Werkzeuge und Lade-ROM liegen bei dieser Variante.
     ZUSATZ_VARIANTE = 'gide_a5120'
     # Quellen von CPABAS, CCP und BDOS je Variante (rekonstruiert, siehe
@@ -361,7 +367,8 @@ class CPABuilder:
             'src_common': 'src',
             # Unterordner der gemeinsamen Quellen, leer bei eigenstaendigen Varianten
             'src_basis': ([os.path.relpath(p, self.project_dir) for p in
-                           sorted(glob.glob(os.path.join(self._abs(self.BASIS_DIR), '*', '')))]
+                           sorted(glob.glob(os.path.join(self._abs(self.BASIS_DIR), '*', '')))
+                           if os.path.relpath(p, self.project_dir) != self.FORMAT_DIR]
                           if variant.startswith(self.BASIS_VARIANTE) else []),
             'prebuilt_dir': os.path.join('prebuilt', variant),
             'config_dir': os.path.join('config', variant),
@@ -569,6 +576,8 @@ class CPABuilder:
                 self.log("[INFO] @OS.COM ist aktuell, aber bios.prn fehlt – Build wird ausgeführt.")
             else:
                 self.log("[INFO] @OS.COM ist aktuell – Build übersprungen.")
+                if variant in self.RECHNER and not self._format_ist_aktuell(paths['bootsector']):
+                    self.build_format(variant)
                 return
 
         # STEP 1: .mac-Dateien kopieren:
@@ -597,6 +606,8 @@ class CPABuilder:
 
         # STEP 3: Build-Tools (M80 Assembler, LINKMT Linker) nach build/ kopieren
         # cparun bleibt in tools/ und wird mit -dir auf build/ gelenkt
+        if variant in self.RECHNER:
+            self._schreibe_kennung(variant, build_abs)
         self.log("[STEP 3] Kopiere Build-Tools nach build/")
         for tool in ['m80.com', 'linkmt.com']:
             src = os.path.join(self._abs(paths['tools_dir']), tool)
@@ -677,6 +688,8 @@ class CPABuilder:
                 self.log("[WARNUNG] M80-Listing bios.prn wurde nicht erzeugt!")
 
         self.log("[FERTIG] @OS.COM wurde erfolgreich erzeugt.")
+        if variant in self.RECHNER:
+            self.build_format(variant)
         if not variant.startswith(self.BASIS_VARIANTE):
             self.build_urlader(variant)
         elif self._mit_gide(config):
@@ -692,6 +705,80 @@ class CPABuilder:
                     raise RuntimeError(f"{name} gibt es zweimal: in {herkunft[name]} und {quelle}")
                 herkunft[name] = quelle
                 shutil.copy2(mac, build_abs)
+
+    def _schreibe_kennung(self, variant, build_abs):
+        """build/bioskenn.mac: Rechner und Pruefsumme aller Quellen dieses Systems.
+
+        Gleiche Quellen und Einstellungen ergeben dieselbe Kennung.  FORMAT.COM findet damit zu dem
+        laufenden System die Datei, aus der es stammt.
+        """
+        summe = 0
+        for pfad in sorted(glob.glob(os.path.join(build_abs, '*.mac'))):
+            with open(pfad, 'rb') as f:
+                summe = zlib.crc32(f.read(), summe)
+        with open(os.path.join(build_abs, 'bioskenn.mac'), 'w', newline='\r\n') as f:
+            f.write("; Kennung des Systems, vom Bau erzeugt (cpa_builder.py), fuer FORMAT.COM\n"
+                    f"\tdb\t'ID',{self.RECHNER[variant]},1\n"
+                    f"\tdw\t0{summe & 0xFFFF:04x}h,0{summe >> 16:04x}h\n")
+
+    def _format_ist_aktuell(self, bootsektor):
+        ziel = self._abs(os.path.join(self.FORMAT_BUILD, 'format.com'))
+        return os.path.isfile(ziel) and all(
+            os.path.getmtime(q) <= os.path.getmtime(ziel)
+            for q in [*glob.glob(os.path.join(self._abs(self.FORMAT_DIR), '*.mac')), os.path.abspath(__file__),
+                      self._abs(bootsektor)])
+
+    def build_format(self, variant):
+        """FORMAT.COM fuer den Rechner der Variante bauen: build/format/format.com."""
+        ordner = self._abs(self.FORMAT_BUILD)
+        shutil.rmtree(ordner, ignore_errors=True)
+        os.makedirs(ordner)
+        for mac in sorted(glob.glob(os.path.join(self._abs(self.FORMAT_DIR), '*.mac'))):
+            shutil.copy2(mac, ordner)
+        for tool in ('m80.com', 'linkmt.com'):
+            shutil.copy2(self._abs(os.path.join(self.TOOLS_DIR, tool)), ordner)
+
+        # Bootsektor: Vorlage ohne Laenge des Systems, bootln = Platz dafuer
+        if variant in self.K8915_VARIANTEN:
+            marke = b'\xfe\xca'
+            boot = ((self.K8915_LADEADRESSE.to_bytes(2, 'little') * 2 + bytes(7) + b'\x05\x05\x05').ljust(16, b'\0')
+                    + self._umlader_k8915(0xCAFE))
+        elif variant in self.PRG710_VARIANTEN:
+            marke = b'\xfe\xca'
+            boot = self._lader_prg710(0xCAFE)
+        else:
+            marke = None
+            with open(self._abs(self._paths(variant)['bootsector']), 'rb') as f:
+                boot = f.read()
+            if self.RECHNER[variant] == 1:
+                # Nur Kopf 0 der ersten beiden Zylinder trägt etwas, dazwischen und dahinter liegt Füllbyte.
+                spur = 26 * 128
+                if set(boot[spur:2 * spur] + boot[3 * spur:]) - {boot[-1]}:
+                    raise RuntimeError('Bootabbild des A5120: unerwarteter Inhalt auf Kopf 1')
+                boot = boot[:spur] + boot[2 * spur:3 * spur]
+        if marke:
+            platz = boot.index(marke)
+        else:
+            platz = self.PC1715_LADEEINTRAG + 2 if variant in self.BOOTSEC_PER_VARIANT else 0
+        zeilen = [f'boots:\t; {len(boot)} Byte, vom Bau erzeugt (cpa_builder.py)']
+        zeilen += ['\tdb\t' + ','.join(f'0{b:02x}h' for b in boot[i:i + 16]) for i in range(0, len(boot), 16)]
+        zeilen += [f'bootl\tequ\t{len(boot)}', f'bootln\tequ\t{platz}']
+        for name, text in (('fmtboot.mac', '\n'.join(zeilen) + '\n'),
+                           ('fmtrech.mac', f'rechner\tequ\t{self.RECHNER[variant]}\n')):
+            with open(os.path.join(ordner, name), 'w', newline='\r\n') as f:
+                f.write(text)
+
+        cparun = self._abs(self.cparun)
+        self.log("[FORMAT] Assembliere und linke format.com")
+        self._pruefe_m80(self._run([cparun, 'm80', 'format.erl=format'], cwd=ordner), 'format.mac')
+        self._run([cparun, 'linkmt', 'format=format/p:100'], cwd=ordner)
+        for name in os.listdir(ordner):
+            if name.lower() != 'format.com':
+                os.remove(os.path.join(ordner, name))
+            elif name != 'format.com':
+                os.replace(os.path.join(ordner, name), os.path.join(ordner, 'format.com'))
+        if not os.path.isfile(os.path.join(ordner, 'format.com')):
+            raise RuntimeError("format.com wurde nicht erzeugt")
 
     def _build_modules(self, sources, build_abs):
         """CPABAS, CCP und BDOS aus den Quellen zu build/<modul>.erl assemblieren.
@@ -828,6 +915,8 @@ class CPABuilder:
         additions/<variante>/ und additions/.  Bei gleichem Namen gilt die Datei der Variante.
         """
         dateien = {'@OS.COM': os.path.join(self.BUILD_DIR, '@os.com')}
+        if variant in self.RECHNER:
+            dateien['FORMAT.COM'] = os.path.join(self.FORMAT_BUILD, 'format.com')
         varianten = [self.ADDITIONS_WIE.get(variant, variant)]
         if variant.startswith(self.BASIS_VARIANTE) and (
                 self._mit_gide(config) or 'y' in (config.get('CONFIG_SYSTEM_RTCGUNX'),
@@ -870,6 +959,17 @@ class CPABuilder:
         self.log(f"[INFO] Bootkopf laedt {saetze} Saetze ({saetze * 128} Bytes) @os.com")
         return ziel
 
+    def _umlader_k8915(self, laenge):
+        """Maschinencode hinter dem Kopf der Systemspuren, siehe _bootabbild_k8915."""
+        def wort(zahl):
+            return zahl.to_bytes(2, 'little')
+        return (b'\x3e\x8f\xd3\xa8'                                   # LD A,8FH; OUT (0A8H),A: ueberall RAM
+                b'\xaf\x32\x04\x00'                                   # XOR A; LD (0004H),A: Laufwerk A
+                b'\x21' + wort(self.K8915_LADEADRESSE + 26)           # LD HL,@os.com
+                + b'\x11\x00\x01\x18\x02\x00\x00'                     # LD DE,0100H; JR $+4; 2 Byte frei
+                + b'\x01' + wort(laenge)                              # LD BC,Laenge
+                + b'\xed\xb0\xc3\x00\x01')                          # LDIR; JP 0100H
+
     def _bootabbild_k8915(self, os_datei):
         """Systemspuren des K8915 nach build/bootsec.bin schreiben: Kopf, Umlader, @os.com.
 
@@ -881,21 +981,14 @@ class CPABuilder:
         with open(self._abs(os_datei), 'rb') as f:
             system = f.read()
 
-        def wort(zahl):
-            return zahl.to_bytes(2, 'little')
-        umlader = (b'\x3e\x8f\xd3\xa8'                                # LD A,8FH; OUT (0A8H),A: ueberall RAM
-                   b'\xaf\x32\x04\x00'                                # XOR A; LD (0004H),A: Laufwerk A
-                   b'\x21' + wort(self.K8915_LADEADRESSE + 26)        # LD HL,@os.com
-                   + b'\x11\x00\x01\x18\x02\x00\x00'                  # LD DE,0100H; JR $+4; 2 Byte frei
-                   + b'\x01' + wort(len(system))                     # LD BC,Laenge
-                   + b'\xed\xb0\xc3\x00\x01')                       # LDIR; JP 0100H
+        umlader = self._umlader_k8915(len(system))
         platz = self.K8915_SYSTEMSPUREN - 16 - len(umlader)
         if len(system) > platz:
             raise RuntimeError(f"@os.com ist mit {len(system)} Bytes zu gross fuer die Systemspuren des K8915 "
                                f"(hoechstens {platz}). Bitte Funktionen des Systems abwaehlen.")
         sektoren = -(-(16 + len(umlader) + len(system)) // 1024)
         # Ladeadresse, Einsprung, Sektoren in Zylinder 0 bis 2, frei, Sektoren je Spur, Pruefsumme
-        kopf = (wort(self.K8915_LADEADRESSE) * 2 + bytes((min(sektoren, 10), max(sektoren - 10, 0), 0))
+        kopf = (self.K8915_LADEADRESSE.to_bytes(2, 'little') * 2 + bytes((min(sektoren, 10), max(sektoren - 10, 0), 0))
                 + bytes(4) + b'\x05\x05\x05')
         crc = 0xFFFF                                                   # CRC-CCITT, hoeherwertiges Byte zuerst
         for byte in kopf:
@@ -909,15 +1002,9 @@ class CPABuilder:
         self.log(f"[INFO] Systemspuren: {sektoren} von 20 Sektoren belegt")
         return ziel
 
-    def _bootabbild_prg710(self, os_datei):
-        """Systemspuren des PRG 710 und 710-1 nach build/bootsec.bin schreiben: Bootsektor, @os.com.
-
-        Das Lade-ROM laedt 512 Byte nach 0400H, prueft "SY" ab 0402H und springt nach 0400H.  Danach
-        liest der Bootsektor mit dem Unterprogramm 03FDH des ROMs beide Systemspuren nach 6000H und
-        bringt @os.com nach 0100H.  Bytes 20H und 21H = 0: CP/A erkennt daran die Systemspuren.
-        """
-        with open(self._abs(os_datei), 'rb') as f:
-            system = f.read()
+    @staticmethod
+    def _lader_prg710(laenge):
+        """Bootsektor (128 Byte) vor @os.com, siehe _bootabbild_prg710."""
         lader = bytes.fromhex(
             '18 03 53 59 4c'           # 0400 JR 0405H; "SYL"
             'fd 21 70 04'              # 0405 LD IY,0470H        Auftrag fuer das ROM
@@ -934,10 +1021,21 @@ class CPABuilder:
             'f3 c3 45 60'              # 0441 DI; JP 6045H       weiter in der Kopie dieses Sektors
             '3a fc 03 32 04 00'        # 0445 LD A,(03FCH); LD (0004H),A   aktuelles Laufwerk
             '21 80 60 11 00 01 01'     # 044B LD HL,6080H; LD DE,0100H; LD BC,
-        ) + len(system).to_bytes(2, 'little') + bytes.fromhex('ed b0 c3 00 01')   # LDIR; JP 0100H
+        ) + laenge.to_bytes(2, 'little') + bytes.fromhex('ed b0 c3 00 01')   # LDIR; JP 0100H
         # +2 Ladeadresse, +4 Laenge, +10 Status, +11 Laufwerk/Seite/Sektor-1, +12 Spur
         auftrag = bytes.fromhex('00 00 00 60 00 14')
-        abbild = (lader.ljust(0x70, b'\0') + auftrag).ljust(0x80, b'\0') + system
+        return (lader.ljust(0x70, b'\0') + auftrag).ljust(0x80, b'\0')
+
+    def _bootabbild_prg710(self, os_datei):
+        """Systemspuren des PRG 710 und 710-1 nach build/bootsec.bin schreiben: Bootsektor, @os.com.
+
+        Das Lade-ROM laedt 512 Byte nach 0400H, prueft "SY" ab 0402H und springt nach 0400H.  Danach
+        liest der Bootsektor mit dem Unterprogramm 03FDH des ROMs beide Systemspuren nach 6000H und
+        bringt @os.com nach 0100H.  Bytes 20H und 21H = 0: CP/A erkennt daran die Systemspuren.
+        """
+        with open(self._abs(os_datei), 'rb') as f:
+            system = f.read()
+        abbild = self._lader_prg710(len(system)) + system
         if len(abbild) > self.K8915_SYSTEMSPUREN:
             raise RuntimeError(f"@os.com ist mit {len(system)} Bytes zu gross fuer die Systemspuren des PRG 710 "
                                f"(hoechstens {self.K8915_SYSTEMSPUREN - 0x80}). Bitte Funktionen des Systems abwaehlen.")

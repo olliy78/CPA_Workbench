@@ -1,0 +1,634 @@
+;*********************************************************************
+; Laufwerk fuer FORMAT: Anwahl, Kopfbewegung, Spur schreiben, pruefen
+;
+; Eigener Treiber statt der BIOS-Aufrufe, weil der Laufwerkstyp vom BIOS
+; abweichen darf und das BIOS keine ganzen Spuren schreibt.
+;
+; Aufrufe:
+;  lwfrei  BIOS-Treiber abschalten		lwpaus  Zeitgeber wieder an
+;  lwan    Motor ein, Spur 0 suchen (NZ, A='R')	lwweit	(danach weiter)
+;  lwspur  Kopf auf Spur A			lwseit  Seite (seite)
+;  lwschr  Spur schreiben  Z: gut, sonst A = Fehler wie im BIOS
+;  lwprue  Spur vergleichen Z: gut, sonst A
+;  lwab    Motor aus, BIOS-Treiber wieder in Gang
+;
+; Waehrend des Schreibens und Pruefens bleiben je Byte 78 Takte (MFM,
+; 5 1/4"). Kein anderer Interrupt darf dazwischenkommen: der Zeitgeber
+; ist dabei ausgeschaltet; nur der Indexpunkt unterbricht.
+;
+; Am PC 1715, K8915 und PRG 710 halten die Datenports die CPU per /WAIT
+; an, bis das naechste Byte dran ist. Am A5120 uebertraegt die zweite CPU
+; der ZRE (ZVE2): sie laeuft nur, wenn die K5122 ein Byte braucht oder hat.
+;*********************************************************************
+ IF rechner eq pc1715
+sta	equ	04h		;Steuer-PIO
+dta	equ	00h		;Daten-PIO: Schreiben
+lsel	equ	20h
+lmot	equ	21h
+ ELSE
+sta	equ	10h
+dta	equ	14h
+lsel	equ	18h
+ ENDIF
+stac	equ	sta+1
+stb	equ	sta+2
+stbc	equ	sta+3
+dtb	equ	dta+2		;Lesen
+
+tim1rt	equ	45h		;Zeiger des BIOS: Nutzerroutine jede Sekunde
+ivdsk1	equ	0e8h		;Indexinterrupt in der Tabelle des BIOS
+
+; Steuerworte an sta (Bedeutung der Bits: BIOSDSKT.MAC). Bit 2 = Kopf 0
+swdat	equ	94h		;Schreiben, Daten
+swmark	equ	96h		;Schreiben, Marken (A1, C2 ohne Taktbit)
+swaus	equ	0bdh		;nichts, Kopf geladen
+swreset	equ	0b5h		;Marke-erkannt loeschen
+swlese	equ	85h		;Lesen ab der naechsten Marke A1
+
+; BIOS-Erweiterung HL (Versatz im Sprungvektor) rufen
+xbios:	ld	de,(cpmext)
+	add	hl,de
+	jp	(hl)
+
+zeitan:	ld	hl,03h
+	call	xbios
+	ld	hl,09h
+	jr	xbios
+zeitab:	ld	hl,06h
+	call	xbios
+	ld	hl,0ch
+	jr	xbios
+
+; BIOS-Treiber: Motor aus, Indexinterrupt aus, Spurnummer merken
+;---------------------------------------------------------------------
+lwfrei:	ld	hl,cdb
+	ld	(hl),20h		;"Kopf hochnehmen"
+	jr	lwcdb
+; Zurueck an das BIOS. Dessen Spurnummer stimmt nicht mehr: "positionieren
+; auf Spur 0" sucht die Spur neu
+lwab:	di
+	ld	a,3
+	out	(stac),a		;Indexinterrupt aus
+	ld	hl,(altiv)
+	ld	(vek),hl
+	call	setvek
+	ld	hl,(altt1)
+	ld	(tim1rt),hl
+	ei
+	call	lwstop
+	call	zeitan
+	ld	hl,cdb
+	ld	(hl),50h		;ohne Fehlermeldung, physisch
+	call	lwcdb
+	ld	c,13			;Disketten neu anmelden
+	call	bdos
+	ld	a,(aktlw)
+	ld	e,a
+	ld	c,14
+	jp	bdos
+lwcdb:	ld	a,(ziel)
+	ld	(cdb+1),a
+	ld	hl,21h
+	ld	de,(cpmext)
+	add	hl,de
+	ex	de,hl
+	ld	hl,cdb
+	push	de
+	ret
+
+cdb:	db	0,0,0,0,1,3,0
+	dw	dma
+
+; Der Sekundentakt des BIOS schaltet untaetige Laufwerke ab, auch das hier
+; benutzte. Danach ruft er die Nutzerroutine auf: Laufwerk gleich wieder an
+lwein:	ld	a,0ffh
+lwsel	equ	$-1
+	out	(lsel),a
+ IF rechner eq pc1715
+	out	(lmot),a
+ ENDIF
+	ld	a,83h			;Indexinterrupt
+	out	(stac),a
+	ret
+altt1:	dw	0
+
+lwstop:	ld	a,0ffh
+	out	(lsel),a
+ IF rechner eq pc1715
+	out	(lmot),a
+ ENDIF
+	ret
+
+; Motor ein, warten bis die Diskette dreht, Spur 0
+;---------------------------------------------------------------------
+lwan:	ld	a,swaus and 0efh	;Kopf laden, Fehler loeschen
+	out	(sta),a
+ IF rechner ne a5120
+; Ruhepegel des Markensignals: es gibt die K5122 in beiden Ausfuehrungen
+	ld	a,0fdh
+	out	(sta),a
+	in	a,(stb)
+	and	2
+	ld	a,28h			;jr z: Marke ist 0
+	jr	nz,lwan1
+	ld	a,20h			;jr nz: Marke ist 1
+lwan1:	ld	(mkepol),a
+ ENDIF
+	ld	a,(phylw)
+	ld	b,a
+	inc	b
+	ld	a,77h
+lwan2:	rlca
+	djnz	lwan2
+	ld	(lwsel),a
+	di
+	call	getvek
+	ld	(altiv),hl
+	ld	hl,isrz
+	ld	(vek),hl
+	call	setvek
+	ld	hl,(tim1rt)
+	ld	(altt1),hl
+	ld	hl,lwein
+	ld	(tim1rt),hl
+	call	lwein
+	ld	a,0adh			;Kopf laden
+	out	(sta),a
+	xor	a
+	ld	(indexz),a
+	ei
+	ld	b,30			;hoechstens 3 s auf 5 Indexpunkte warten
+lwan3:	push	bc
+	ld	a,100
+	call	warte
+	pop	bc
+	in	a,(stb)
+	rrca				;bereit?
+	jr	c,lwan4
+	ld	a,(indexz)
+	cp	5
+	jr	nc,lwan5
+lwan4:	djnz	lwan3
+	ld	a,'R'
+	or	a
+	ret
+; Spur 0: erst zwei Schritte nach innen, falls der Kopf davor steht
+lwan5:	ld	b,2
+lwan6:	push	bc
+	ld	b,0afh
+	call	schrit
+	pop	bc
+	djnz	lwan6
+	ld	b,90
+lwan7:	in	a,(stb)
+	rlca
+	jr	nc,lwan8
+	push	bc
+	ld	b,8fh
+	call	schrit
+	pop	bc
+	djnz	lwan7
+	ld	a,'R'
+	or	a
+	ret
+lwan8:	xor	a
+	ld	(kopf),a
+	ret
+
+; Kopf auf Spur A
+;---------------------------------------------------------------------
+lwspur:	ld	hl,kopf
+lwsp1:	cp	(hl)
+	jr	z,lwsp2
+	push	af
+	inc	(hl)
+	ld	b,0afh			;nach innen
+	push	hl
+	call	schrit
+	pop	hl
+	pop	af
+	jr	lwsp1
+; Schreibstrom-Vorkompensation auf den inneren Spuren
+lwsp2:	ld	b,a
+	ld	a,(lwtyp)
+	bit	1,a
+	ld	a,24			;40 Spuren
+	jr	z,lwsp3
+	ld	a,40
+lwsp3:	cp	b
+	ld	a,04h
+	jr	nc,lwsp4
+	ld	a,0ch
+lwsp4:	out	(stb),a
+	ret
+
+; Ein Schritt, B = 8FH nach aussen, 0AFH nach innen
+schrit:	ld	a,b
+	out	(sta),a
+	and	7fh
+	di
+	out	(sta),a
+	or	80h
+	out	(sta),a
+	ei
+	ld	a,(sti)
+schr1:	call	warte0
+	dec	a
+	jr	nz,schr1
+	ret
+
+; 0,1 ms (bei 4 MHz; bei 2,5 MHz entsprechend laenger), nur B
+warte0:	ld	b,31
+wart1:	djnz	wart1
+	ret
+; A ms, nur A und BC
+warte:	ld	c,10
+wart2:	call	warte0
+	dec	c
+	jr	nz,wart2
+	dec	a
+	jr	nz,warte
+	ret
+
+; Seite stellen; dabei beruhigt sich der Kopf, und die Tastatur wird bedient
+;---------------------------------------------------------------------
+lwseit:	ld	a,(seite)
+	or	a
+	ld	a,4
+	jr	z,lwse1
+	xor	a
+lwse1:	ld	b,a
+	ld	hl,seitb
+lwse2:	ld	e,(hl)			;Steuerworte in den Befehlen
+	inc	hl
+	ld	d,(hl)
+	inc	hl
+	ld	a,d
+	or	e
+	jr	z,lwse3
+	ld	a,(de)
+	and	0fbh
+	or	b
+	ld	(de),a
+	jr	lwse2
+lwse3:	ld	a,(ausw)
+	out	(sta),a
+	ld	a,50
+	jr	warte
+seitb:	dw	sw1,sw2,sw3,sw4,ausw,0
+ausw:	db	swaus
+
+lwpaus	equ	zeitan
+lwweit:	ret
+
+; Interrupttabelle: Wort fuer den Indexpunkt
+getvek:	ld	a,i
+	ld	h,a
+	ld	l,ivdsk1
+	ld	e,(hl)
+	inc	hl
+	ld	d,(hl)
+	ex	de,hl
+	ret
+setvek:	ld	a,i
+	ld	d,a
+	ld	e,ivdsk1
+	ld	hl,(vek)
+	ex	de,hl
+	ld	(hl),e
+	inc	hl
+	ld	(hl),d
+	ret
+vek:	dw	0
+altiv:	dw	0
+indexz:	db	0
+kopf:	db	0
+
+; Indexpunkt: nur zaehlen
+isrz:	push	af
+	ld	a,(indexz)
+	inc	a
+	jr	z,isrz1
+	ld	(indexz),a
+isrz1:	pop	af
+	ei
+	reti
+
+;=====================================================================
+; Spur schreiben: von Indexpunkt zu Indexpunkt
+;=====================================================================
+lwschr:	in	a,(stb)
+	bit	5,a
+	ld	a,'W'
+	jr	nz,lwsc1
+	or	a
+	ret
+lwsc1:	call	zeitab
+ IF rechner eq a5120
+	ld	hl,z2schr
+	call	z2ein
+ ENDIF
+	ld	(altsp),sp
+	ld	hl,isr1
+	ld	(vek),hl
+	di
+	call	setvek
+	ei
+	ld	b,2			;hoechstens 1 s auf den Index warten
+	ld	hl,0
+lwsc2:	dec	hl
+	ld	a,h
+	or	l
+	jr	nz,lwsc2
+	djnz	lwsc2
+	jr	schrf
+
+; Indexpunkt: Schreiben beginnt. Zurueck geht es nicht zur Warteschleife,
+; sondern vom naechsten Index (isr2) oder am Tabellenende
+isr1:
+ IF rechner eq a5120
+	ld	a,1
+	ld	(z2los),a
+ ENDIF
+	ld	a,swdat
+sw1	equ	$-1
+	out	(sta),a
+	xor	a
+	out	(dta),a
+	ld	hl,isr2
+	ld	(vek),hl
+	call	setvek
+	call	eireti
+ IF rechner eq a5120
+isr1c:	ld	a,(z2fert)		;ZVE2 schreibt, bis isr2 die K5122 anhaelt
+	or	a
+	jr	z,isr1c
+	jr	schrf
+z2schr:	ld	hl,spur			;ab hier ZVE2
+	ld	de,lauf
+	ld	c,dta
+	ld	a,swaus
+	out	(sta),a			;Halt, bis isr1 das Schreiben einschaltet
+; Bis der Datenfluss ganz steht, kann die ZVE2 noch ein paar Bytes lang den
+; Bus bekommen: solange nur Nullbytes, kein Steuerwort
+z2sch1:	xor	a
+	out	(c),a
+	ld	a,(z2los)
+	or	a
+	jr	z,z2sch1
+ ELSE
+	ld	c,dta
+	ld	hl,spur
+	ld	de,lauf
+ ENDIF
+; Je Lauf (Anzahl, Steuerwort): Das Steuerwort gilt schon fuer das Byte,
+; das unmittelbar davor ausgegeben wird
+isr1a:	ld	a,(de)
+	ld	b,a
+	inc	e
+	ld	a,(de)
+	inc	e
+	outi
+	out	(sta),a
+ IF rechner eq a5120
+	jr	z,z2ende
+ ELSE
+	jr	z,schrf			;Endezeichen: Indexpunkt ist ausgeblieben
+ ENDIF
+isr1b:	outi
+	jr	nz,isr1b
+	jr	isr1a
+
+isr2:	ld	a,swaus
+sw2	equ	$-1
+	out	(sta),a
+	in	a,(dtb)
+	ld	sp,(altsp)
+	ld	hl,isrz
+	ld	(vek),hl
+	call	setvek
+	call	eireti
+	xor	a
+	ret
+eireti:	ei
+	reti
+
+schrf:	di
+	ld	sp,(altsp)
+	ld	a,(ausw)
+	out	(sta),a
+	ld	hl,isrz
+	ld	(vek),hl
+	call	setvek
+	ei
+	call	zeitan
+	ld	a,'R'
+	or	a
+	ret
+altsp:	dw	0
+
+;=====================================================================
+; Spur pruefen: jedes Kennfeld und jedes Datenfeld samt Pruefsumme gegen
+; die Rohdaten im Speicher. Die Sektoren muessen in der geschriebenen
+; Folge kommen; angefangen wird beim ersten
+;=====================================================================
+lwprue:	call	lwpr0
+	ei
+	push	af
+	ld	a,(ausw)
+	out	(sta),a
+	call	zeitan
+	pop	af
+	or	a
+	ret
+
+ IF rechner eq a5120
+; ZVE2 mit dem Programm HL starten; sie richtet sich ein und haelt dann an
+; (Ablauf wie in BIOSDSKP.MAC). Ihr Anlauf bei 0 fuehrt ueber den
+; Warmstartsprung, der dafuer kurz umgestellt wird
+z2ein:	xor	a
+	ld	(z2fert),a
+	ld	(z2los),a
+	ld	bc,(1)
+	di
+	ld	(1),hl
+	out	(dta),a
+	out	(4),a			;ZVE2 ruecksetzen
+	dec	a
+	out	(dtb+1),a		;Lesedaten-PIO: Bitbetrieb, alles Eingang
+	out	(dtb+1),a
+	ld	a,0b9h
+	out	(sta),a
+	ld	a,0a5h
+	out	(sta),a
+	ld	a,7fh			;Byteeingabe
+	out	(dtb+1),a
+	in	a,(dtb)			;ZVE2 laeuft an
+	ld	(1),bc
+	ei
+	ret
+
+; Ende eines Programms der ZVE2, A = Ergebnis
+z2ende:	ld	(z2erg),a
+	ld	a,1
+	ld	(z2fert),a
+	ld	a,swaus
+	out	(sta),a
+	jr	$
+z2prue:	ld	sp,z2stap
+	ld	a,swaus
+	out	(sta),a			;Halt, bis lwpr0 sie weckt
+z2pru1:	in	a,(dtb)
+	ld	a,(z2los)
+	or	a
+	jr	z,z2pru1
+	call	lwpru
+	jr	z2ende
+
+lwpr0:	ld	hl,z2prue
+	call	z2ein
+	xor	a
+	ld	(indexz),a
+	inc	a
+	ld	(z2los),a
+	ld	a,(ausw)		;Seite stellen, dann Datenfluss an
+	out	(sta),a
+	ld	a,(marke2+1)
+	out	(sta),a
+lwpr0a:	ld	a,(z2fert)
+	or	a
+	ld	a,(z2erg)
+	ret	nz
+	ld	a,(indexz)
+	cp	6
+	jr	c,lwpr0a
+	ld	a,(ausw)		;keine Marke gekommen
+	out	(sta),a
+	ld	a,'U'
+	ret
+z2fert:	db	0			;1: Programm der ZVE2 beendet
+z2los:	db	0			;1: Programm der ZVE2 darf anfangen
+z2erg:	db	0
+	ds	16,0
+z2stap:
+
+lwpru:
+ ELSE
+lwpr0:
+ ENDIF
+	ld	a,(gsek)
+	ld	(panz),a
+	ld	hl,(glen)
+	inc	hl			;mit Pruefsumme
+	inc	hl
+	ld	a,l			;E = Rest, D = Bloecke zu 256 (+1)
+	or	a
+	ld	(plen),a
+	ld	a,h
+	jr	z,lwpr1
+	inc	a
+lwpr1:	ld	(plen+1),a
+	ld	a,150			;so viele fremde Marken bis zum ersten Sektor
+	ld	(pvers),a
+	ld	hl,(ersek)
+	ld	(psek),hl
+ IF rechner ne a5120
+	di
+ ENDIF
+lwpr2:	ld	hl,(psek)
+	ld	de,skid+1
+	add	hl,de
+	call	marke
+	jr	c,lwprf
+	cp	0feh
+	jr	nz,lwpr3
+	ld	bc,6*256
+lwpr2a:	in	a,(dtb)
+	xor	(hl)
+	or	c
+	ld	c,a
+	inc	hl
+	djnz	lwpr2a
+	or	a
+	jr	z,lwpr4
+lwpr3:	ld	a,(panz)		;noch vor dem ersten Sektor?
+	ld	hl,gsek
+	cp	(hl)
+	ld	a,'S'
+	ret	nz
+	ld	hl,pvers
+	dec	(hl)
+	jr	nz,lwpr2
+	ret
+lwpr4:	ld	b,20			;Luecke 2
+lwpr5:	in	a,(dtb)
+	djnz	lwpr5
+	ld	hl,(psek)
+	ld	de,sekkpf
+	add	hl,de
+	call	marke
+	jr	c,lwprf
+	cp	0fbh
+	jr	nz,lwprs
+	ld	de,0
+plen	equ	$-2
+	ld	b,e
+	ld	c,0
+lwpr6:	in	a,(dtb)
+	xor	(hl)
+	or	c
+	ld	c,a
+	inc	hl
+	djnz	lwpr6
+	dec	d
+	jp	nz,lwpr6
+	or	a
+	jr	nz,lwprc
+	ld	hl,(psek)
+	ld	de,(gabst)
+	add	hl,de
+	ld	(psek),hl
+	ld	hl,panz
+	dec	(hl)
+	jr	nz,lwpr2
+	xor	a
+	ret
+lwprc:	ld	a,'C'			;Daten oder Pruefsumme falsch
+	ret
+lwprs:	ld	a,'S'
+	ret
+lwprf:	ld	a,'U'			;keine Marke gefunden
+	ret
+panz:	db	0
+pvers:	db	0
+psek:	dw	0
+
+; Auf die naechste Marke warten, A = Byte nach A1 A1 A1; CY: keine da
+; HL bleibt
+marke:	ld	a,swreset
+sw3	equ	$-1
+	out	(sta),a
+marke2:	ld	a,swlese
+sw4	equ	$-1
+	out	(sta),a
+ IF rechner eq a5120
+	in	a,(dtb)			;Rest von vorher; dann haelt die ZVE2, bis
+ ELSE				;die Marke kommt
+	ld	de,20000		;gut eine Umdrehung
+mark1:	in	a,(stb)
+	and	2
+	jr	z,mark2			;je nach K5122 "jr nz"
+mkepol	equ	$-2
+	dec	de
+	ld	a,d
+	or	e
+	jr	nz,mark1
+	scf
+	ret
+ ENDIF
+mark2:	ld	b,0a1h
+mark3:	in	a,(dtb)
+	cp	b
+	jr	z,mark3
+	or	a
+	ret

@@ -10,6 +10,7 @@ Die Varianten `bc_a5120`, `bc_a5120_920615`, `gide_a5120` und `pc_1715` bleiben 
 |---|---|
 | `src/_cpa/kern/` | Hauptmodul `bios.mac`, Kaltstart, Nukleus, Monitor, Speicher, Zeitgeber |
 | `src/_cpa/floppy/`, `festplatte/`, `bildschirm/`, `tastatur/`, `ramfloppy/`, `geraete/` | Treiber, nach Hardware geordnet |
+| `src/_cpa/format/` | `FORMAT.COM`, siehe unten |
 | `src/cpa_<rechner>/setup.mac` | alles, was den Rechner ausmacht: Karten, Adressen, Laufwerke, Funktionen, Makros `crton`/`crtoff` |
 | `config/cpa_<rechner>/Kconfig.system` | Systemmenü; schreibt nur in `setup.mac` |
 
@@ -113,8 +114,7 @@ Die K7672.03 ist nur übersetzt.
 - **Tastatur K7672:** BREAK = STOP, CLEAR = Bildschirm drucken, ALT1 = Monitor, CAPS mit Lampe. RESET liefert 03H.
 - **Schnittstellen:** V.24 40H (Takt 48H), Drucker 42H (4AH), DFÜ 50H (58H). Die Kopplung geht nicht über DFÜ, dieselbe SIO bedient
   die Tastatur.
-- **Nicht dabei:** Umlaute, Statuszeile, OSS, EM256, MKD256, NANOS, Festplatte. Ein Formatierprogramm für dieses Diskettenformat
-  liegt nicht bei.
+- **Nicht dabei:** Umlaute, Statuszeile, OSS, EM256, MKD256, NANOS, Festplatte.
 
 Geprüft ist alles nur im Emulator, nicht an einem K8915.
 
@@ -140,6 +140,28 @@ Geprüft ist alles nur im Emulator, nicht an einem K8915.
 - **Nicht dabei:** wie am K8915, dazu EPROMmer, Fernschreiber und Lochband.
 
 Geprüft ist alles nur im Emulator, nicht an einem PRG.
+
+## FORMAT.COM
+
+Eigenes Formatierprogramm, ein Quelltext für alle Rechner. Der Builder baut es mit dem System und legt es auf jede Diskette.
+
+- **Dialog:** Laufwerk, Laufwerkstyp, Startdiskette ja oder nein, System, Format. ENTER nimmt jeweils den Vorschlag, ^C bricht ab.
+- **Laufwerkstyp** kommt aus dem BIOS. Stimmt er nicht, gibt der Anwender mit `A` einen anderen vor. Gemessen oder probiert wird
+  nichts. Mit vorgegebenem Typ wartet FORMAT 13 ms je Schritt, sonst die Zeit aus dem BIOS.
+- **Formate:** 5 × 1024, 16 × 256, 26 × 128 und 9 × 512 (MS-DOS, mit leerer FAT) für 40 und 80 Spuren, ein- und doppelseitig. `W`
+  schreibt 40-Spur-Disketten im 80-Spur-Laufwerk mit doppelten Schritten. Neue Formate kommen in die Tabelle in `fmttab.mac`.
+- **Startdiskette:** Bootsektor, Verzeichnis und `@OS.COM` entstehen beim Formatieren. Zur Wahl stehen alle `@OS*.COM` und `OS*.COM` des
+  aktuellen Laufwerks für diesen Rechner, vorgeschlagen wird das laufende System. Es wird an einer Kennung aus Rechner und Prüfsumme
+  der Quellen erkannt, die der Builder ins BIOS schreibt (`bioskenn.mac`). Das ausgewählte System muss das Laufwerk kennen, von
+  dem es starten soll.
+- **Startfähig:** A5120 780K, 390K (einseitig, 80 Spuren) und 190K (einseitig, 40 Spuren); PC 1715 800K; K8915 und PRG 780K.
+- **Prüfen:** Jede Spur wird Byte für Byte zurückgelesen. Nach drei Fehlversuchen fragt FORMAT, ob es weitergehen soll.
+- **Fehlt noch:** 8-Zoll-Laufwerke (werden abgewiesen), Kopieren, eigene Formate. Am A5120 gibt es dafür weiterhin `FORMATB.COM`.
+
+Am A5120 liest das Lade-ROM nur Kopf 0. Das Startsystem steht deshalb auf Spur 0 und auf Kopf 0 des zweiten Zylinders; ab Stelle 343H
+dieser Spur beschreiben 25 Byte das Laufwerk, von dem es `@OS.COM` liest.
+
+Geprüft ist alles nur im Emulator. Er setzt am A5120 geschriebene Spuren neu zusammen, die Lücken prüft er dort also nicht.
 
 ## Korrekturen gegenüber `bc_a5120`
 

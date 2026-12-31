@@ -1162,6 +1162,9 @@ color:	db	0		;Arbeitsfarbe
 color1:	db	0		;Arbeitsfarbe ohne intensiv
 color2:	db	0		;Grundfarbe, 0 = einfarbig
  ENDIF
+; Kennung des Systems (8 Byte, vom Bau erzeugt). FORMAT.COM sucht sie genau
+; hier: bei 3FH, mit Farbkarte bei 48H
+	include BIOSKENN
 ;=====================Ende des festen BIOS-Vektors=========================
 
  IF1 ;dphaX wird spaeter bei existierendem Geraet X <>0 gesetzt

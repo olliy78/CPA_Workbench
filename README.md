@@ -84,7 +84,7 @@ in `additions/gide_a5120/`. Der Bau ist bitgleich zu den Originaldateien (`@os.c
 
 Gemeinsamer Quellbaum für A5120, PC 1715, K8915 und PRG 710/710-1. Fertig sind
 der A5120 (`bc_a5120` mit Fehlerkorrekturen; GIDE-Platte, Uhrenbaustein und Farbkarte aus `gide_a5120` sowie die Tastatur K7672.03
-aus dem Stand von 1992 sind zuschaltbar), der PC 1715 (derselbe Kern vom 25.09.1989 mit den Treibern aus `pc_1715`), der K8915 der Generationen 2 und 3 sowie PRG 710 und 710-1 (das Gerät ist im Systemmenü wählbar). K8915 und PRG sind nur im Emulator geprüft. Aufbau, Korrekturen, Reihenfolge und bekannte Fehler: [doc/gemeinsame_quellen.md](doc/gemeinsame_quellen.md).
+aus dem Stand von 1992 sind zuschaltbar), der PC 1715 (derselbe Kern vom 25.09.1989 mit den Treibern aus `pc_1715`), der K8915 der Generationen 2 und 3 sowie PRG 710 und 710-1 (das Gerät ist im Systemmenü wählbar). K8915 und PRG sind nur im Emulator geprüft. Auf jeder Diskette liegt ein passendes `FORMAT.COM`, das Datendisketten, MS-DOS-Disketten und startfähige Systemdisketten anlegt. Aufbau, Korrekturen, Reihenfolge und bekannte Fehler: [doc/gemeinsame_quellen.md](doc/gemeinsame_quellen.md).
 
 ## Installationsanleitung
 

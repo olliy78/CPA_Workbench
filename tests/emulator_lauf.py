@@ -3,6 +3,9 @@
     emulator_lauf.py <k1520emu> <maschine> <format> <image.hfe> <befehl>...
 
 CPA_EMU_AUSBAU (JSON): weitere Angaben an den Emulator, z. B. {"drive_types": ["K5601", "none"]}
+CPA_EMU_LEER: Datei (.hfe) für eine neue, unformatierte Diskette in Laufwerk B, passend zum Laufwerkstyp
+CPA_EMU_GESCHUETZT: gesetzt = diese Diskette ist schreibgeschützt
+CPA_EMU_PAUSE: Takte nach jeder Antwort (Vorgabe 30000000 = 12 s)
 CPA_EMU_ZEILEN: Textzeilen auf dem Schirm (Vorgabe 24)
 CPA_EMU_UHR: Antwort auf die erste Frage nach der Uhrzeit: "ESC" oder "WARTEN" (nichts tun).
     PC 1715: beides schaltet auf das andere Bildschirmformat um, danach wird erneut gefragt.
@@ -10,6 +13,7 @@ CPA_EMU_UHR: Antwort auf die erste Frage nach der Uhrzeit: "ESC" oder "WARTEN" (
 <image.hfe> "-": ohne Diskette, das System startet von der GIDE-Platte und meldet sich mit C>.
 <befehl> "programm|antwort|antwort": die Antworten folgen im Abstand von 12 s; ein einzelnes
     Zeichen ohne ENTER, „0x67“ die Taste an diesem Platz der Tastaturmatrix (K7672, K7609).
+    „^C“ drückt Strg+C.  „WARTE AUF text“ wartet, bis der Text erscheint, höchstens 200 s Maschinenzeit.
     „DISKETTE RAUS“ und „DISKETTE REIN“ betreffen Laufwerk A.
 
 K8915, PRG 710 und 710-1: Das Lade-ROM wartet auf ENTER (PRG 710: ET).
@@ -28,6 +32,7 @@ from app.core_binding.k1520 import K1520Emulator                                
 
 EINGABE = 0x01000004                                                            # Qt.Key_Return
 ESC = 0x01000000
+PAUSE = int(os.environ.get('CPA_EMU_PAUSE', 30_000_000))
 
 
 def schirm():
@@ -86,6 +91,9 @@ def bis_eingabe():
 e = K1520Emulator(machine=maschine, **json.loads(os.environ.get('CPA_EMU_AUSBAU', '{}')))
 if image != '-' and not e.mount_disk(0, image, format_, False):
     sys.exit(e.last_error())
+if 'CPA_EMU_LEER' in os.environ and not e.create_disk(1, os.environ['CPA_EMU_LEER'], '',
+                                                         'CPA_EMU_GESCHUETZT' in os.environ):
+    sys.exit(e.last_error())
 e.power_on()
 if maschine.startswith('k8915'):
     bis(80_000_000, 'Disk on A: ready')
@@ -125,15 +133,22 @@ for befehl in befehle:
     tippe(programm)
     e.run(30_000_000)
     for antwort in antworten:
+        if antwort.startswith('WARTE AUF '):
+            bis(500_000_000, antwort[10:])
+            continue
         if antwort == 'DISKETTE RAUS':
             e.unmount_disk(0)
         elif antwort == 'DISKETTE REIN':
             e.mount_disk(0, image, format_, False)
+        elif antwort == '^C':
+            e.key_press(ord('C'), ctrl=True)
+            e.run(300_000)
+            e.key_release(ord('C'))
         elif antwort.startswith('0x'):
             druecke(0x03000000 | int(antwort, 16))      # TASTE_BASE, app/ui/keyboard_k7672.py
         else:
             druecke(ord(antwort)) if len(antwort) == 1 else tippe(antwort)
-        e.run(30_000_000)
+        e.run(PAUSE)
     bis_eingabe()
     schirme.append(schirm())
 json.dump(schirme, sys.stdout)

@@ -1,0 +1,138 @@
+;*********************************************************************
+; Formate. Eintrag:
+; +0 Klassen (kl40s ... kl80d), 0 = Tabellenende
+; +1 Merkmale
+fbboot	equ	0		;Bit 0: davon startet dieser Rechner
+fbdos	equ	1		;Bit 1: MS-DOS
+; +2 Sektoren je Spur und Seite
+; +3 Laengencode (0 = 128 ... 3 = 1024 Byte)
+; +4 Luecke 3
+; +5 Sektorversatz: der Nachfolger liegt so viele Plaetze weiter
+; +6 Zahl der Spuren ab 0 mit 26*128
+; +7 Systemspuren		(+7 bis +9 nur fuer Startdisketten)
+; +8 Blockgroesse in KByte
+; +9 Groesse des Verzeichnisses in KByte
+ftext	equ	10	;ab hier Text bis "$"
+;
+; Die Spuren zaehlen logisch: gerade vorn, ungerade hinten. Das erste
+; Format einer Klasse ist der Vorschlag.
+; Luecke 3: Die Spur fasst 6250 Byte, 146 davon liegen vor dem ersten
+; Sektor, jeder Sektor braucht 62 Byte ausser Daten und Luecke. Am Ende
+; bleiben rund 3 % frei fuer Laufwerke, die etwas zu schnell drehen.
+;*********************************************************************
+ IF rechner eq a5120
+btmi	equ	1			;Start mit Systemspuren 26*128
+ ELSE
+btmi	equ	0
+ ENDIF
+ IF rechner eq pc1715
+btoh	equ	1			;Start ohne Systemspuren
+ ELSE
+btoh	equ	0
+ ENDIF
+ IF (rechner eq k8915) or (rechner eq prg710)
+btgl	equ	1			;Start mit Systemspuren 5*1024
+ ELSE
+btgl	equ	0
+ ENDIF
+
+vers5	equ	4			;5*1024: Folge 1,5,4,3,2
+; Nach dem Lesen eines Sektors rechnet das BIOS bei 2,5 MHz etwa 70 ms an
+; der Pruefsumme, das sind gut zwei Sektoren zu 1024 Byte. Erst der vierte
+; Platz danach kommt rechtzeitig.
+
+
+fmttab:
+; Das Format der eigenen Systemdiskette zuerst
+ IF btoh
+	db	kl80d,1,5,3,96,vers5,0,0,2,6
+	db	'800k CP/A, ohne Systemspuren (5*1024)$'
+ ENDIF
+ IF btmi
+	db	kl80d,1,5,3,96,vers5,3,4,2,4
+	db	'780k CP/A, Systemdiskette A5120 (Spur 0-2: 26*128)$'
+ ENDIF
+	db	kl80d,btgl,5,3,96,vers5,0,4,2,4
+	db	'780k CP/A, SCP 1715, Systemdiskette K8915 und PRG$'
+ IF btoh eq 0
+	db	kl80d,0,5,3,96,vers5,0,0,2,6
+	db	'800k CP/A, ohne Systemspuren (5*1024)$'
+ ENDIF
+ IF btmi eq 0
+	db	kl80d,0,5,3,96,vers5,3,4,2,4
+	db	'780k CP/A, Systemdiskette A5120 (Spur 0-2: 26*128)$'
+ ENDIF
+	db	kl80d,0,16,1,48,1,0,4,2,4
+	db	'624k SCP (16*256)$'
+	db	kl80d,0,26,0,37,1,0,0,2,4
+	db	'520k CP/M (26*128)$'
+	db	kl80d,2,9,2,80,1,0,0,0,0
+	db	'720k MS-DOS (9*512)$'
+; 80 Spuren, einseitig
+	db	kl80s,0,5,3,96,vers5,0,0,2,4
+	db	'400k CP/A, ohne Systemspuren (5*1024)$'
+	db	kl80s,btmi,5,3,96,vers5,2,2,2,4
+	db	'390k CP/A, 2 Systemspuren (26*128)$'
+	db	kl80s,0,16,1,48,1,0,3,2,2
+	db	'308k SCP (16*256)$'
+	db	kl80s,0,26,0,37,1,0,2,2,4
+	db	'253k CP/M (26*128)$'
+	db	kl80s,2,9,2,80,1,0,0,0,0
+	db	'360k MS-DOS (9*512)$'
+; 40 Spuren, doppelseitig
+	db	kl40d,0,5,3,96,vers5,0,0,2,4
+	db	'400k CP/A, ohne Systemspuren (5*1024)$'
+	db	kl40d,0,16,1,48,1,0,4,2,4
+	db	'304k SCP (16*256)$'
+	db	kl40d,0,26,0,37,1,0,0,2,4
+	db	'260k CP/M (26*128)$'
+	db	kl40d,2,9,2,80,1,0,0,0,0
+	db	'360k MS-DOS (9*512)$'
+; 40 Spuren, einseitig
+	db	kl40s,0,5,3,96,vers5,0,0,1,2
+	db	'200k CP/A, ohne Systemspuren (5*1024)$'
+	db	kl40s,btmi,5,3,96,vers5,2,2,1,2
+	db	'190k CP/A, 2 Systemspuren (26*128)$'
+	db	kl40s,0,16,1,48,1,0,3,2,2
+	db	'148k SCP (16*256)$'
+	db	kl40s,0,26,0,37,1,0,2,1,2
+	db	'123k CP/M (26*128)$'
+	db	kl40s,2,9,2,80,1,0,0,0,0
+	db	'180k MS-DOS (9*512)$'
+	db	0
+
+ IF rechner eq a5120
+; Laufwerksblock (DPB samt Zusatz) des Startsystems, je Klasse: Damit liest
+; es @OS.COM. Die einseitigen stammen von CPABCGEN 05.04.88, der letzte aus
+; dem mitgelieferten Startsystem. Die Laufwerksnummer 1 stoert nicht, das
+; Startsystem nimmt das Laufwerk, von dem das ROM geladen hat
+btdpl	equ	25
+btdpb:	db	kl40s
+	db	028h,000h,003h,007h,000h,0bdh,000h,03fh,000h,0c0h,000h,010h,000h,002h,000h
+	db	042h,003h,007h,001h,000h,028h,001h,028h,082h,018h
+	db	kl80s
+	db	028h,000h,004h,00fh,001h,0c2h,000h,07fh,000h,0c0h,000h,020h,000h,002h,000h
+	db	042h,003h,007h,001h,000h,050h,001h,050h,082h,038h
+	db	kl80d
+	db	028h,000h,004h,00fh,000h,085h,001h,07fh,000h,0c0h,000h,020h,000h,004h,000h
+	db	063h,003h,007h,001h,000h,0a0h,001h,050h,028h,039h
+ ENDIF
+
+; MS-DOS, je Klasse: Byte je Sektor, Sektoren je Cluster, reservierte
+; Sektoren, Zahl der FAT, Eintraege im Hauptverzeichnis, Sektoren,
+; Medienkennung, Sektoren je FAT, Sektoren je Spur, Seiten
+dostl	equ	17
+dostab:
+dosein	MACRO	clu,wurzel,gesamt,medium,fat,kopf
+	dw	512
+	db	clu
+	dw	1
+	db	2
+	dw	wurzel,gesamt
+	db	medium
+	dw	fat,9,kopf
+	ENDM
+	dosein	1,64,360,0fch,2,1
+	dosein	2,112,720,0fdh,2,2
+	dosein	2,112,720,0f8h,2,1
+	dosein	2,112,1440,0f9h,3,2
